@@ -11,6 +11,7 @@ board's copper is at least a minor version.
 - `link_sim.py`: drive swing table in `results/summary.md`; the driver requirement is 2.0 V single-ended (1.5 V is the bare minimum at the highest assumed Vpi).
 - `connector_sim.py`: fit check of a standard 12-fibre ribbon ferrule on the fibre side.
 - `docs/requirements.md`: planned rows for a network port, a 10 Gb/s data path and a standard optical connector.
+- `standin/limits.py`, `docs/requirements.md` rows S1 to S9: a stand-in front end from catalogue parts and the limits that keep the controller inside their ratings.
 
 ## [0.1.1] - 2026-12-12
 

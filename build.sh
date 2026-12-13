@@ -49,6 +49,7 @@ if [ "${1:-board}" = board ]; then
 fi
 if [ "${1:-}" = controller ]; then
   "$KICAD/python" controller/circuit.py | tail -1
+  "$KICAD/python" standin/limits.py | tail -1
   "$KICAD/python" controller/make_schematic.py | tail -1
   (cd controller && "$KICAD/kicad-cli" sch erc --severity-all --exit-code-violations -o erc.rpt controller.kicad_sch > /dev/null)
   (cd controller && "$KICAD/kicad-cli" sch export pdf -o drawings/schematic.pdf controller.kicad_sch > /dev/null)

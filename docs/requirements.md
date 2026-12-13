@@ -80,7 +80,7 @@ Decided on 2026-12-13 from the checks named in each row. Nothing below is in the
 
 | ID | Requirement | Met by | Verified by | Status |
 |---|---|---|---|---|
-| N1 | Commands and readings over Ethernet: the same text commands on a TCP port | Ethernet controller on its own serial bus (PB3, PB5, PB4; select PF0, interrupt PB6, reset PF1), not the converters' bus; line-card bus on PA15 and PB9, radio header on PA3 and PA2, four line-card signals on PA8, PB7, PC13, PC14 | trial build of the board firmware with a network stack and listener: 96.5 kB of 128 kB flash, 12.9 kB of 32 kB static memory (57.4 kB and 3.1 kB today); this pin allocation compiles; the same code builds for the 512 kB part of the same family and package, which rev B should use (its pins are not yet compared one by one with `controller/circuit.py`) | planned; the trial build is not in the repository |
+| N1 | Commands and readings over Ethernet: the same text commands on a TCP port | Ethernet controller on its own serial bus (PB3, PB5, PB4; select PF1, interrupt PB6, reset PC15), not the converters' bus; line-card bus on PA15 and PB9, radio header on PA3 and PA2, four line-card signals on PA8, PB7, PC13, PC14, cooler limit read on PF0 | trial build of the board firmware with a network stack and listener: 96.5 kB of 128 kB flash, 12.9 kB of 32 kB static memory (57.4 kB and 3.1 kB today); this pin allocation compiles; the same code builds for the 512 kB part of the same family and package, which rev B should use (its pins are not yet compared one by one with `controller/circuit.py`) | planned; the trial build is not in the repository |
 | N2 | A network client can read but not set, until a jumper on the board is fitted; with it, the host watchdog runs for network sessions | `firmware/src/lib.rs` | tests to be written | planned |
 | N3 | The digital twin offers the same port, so the network side is testable without a board | `twin.py` | - | planned |
 | N4 | Radio: a header for a certified module, not fitted. A 2.4 GHz transmitter lies inside the receiver's 7.5 GHz band | controller rev B | - | planned |
@@ -93,6 +93,29 @@ Decided on 2026-12-13 from the checks named in each row. Nothing below is in the
 | O2 | The ferrule's guide pins point away from the chip: towards it they would meet the notch walls by 0.48 mm | as O1 | as O1 | checked |
 | O3 | Mating force never reaches the cooled carrier: a short ribbon from the ferrule to a bulkhead adaptor on a bracket | chip board rev C | - | planned |
 | O4 | A breakout cable to duplex single-fibre connectors for partner modules | `pcb/bom.csv` | - | planned |
+
+### Stand-in front end
+
+A catalogue 10 Gb/s cooled transmitter (laser with electro-absorption modulator, LC socket) and a receiver with
+amplifier (LC socket) on a board with the chip board's headers and jacks. It makes the controller, the firmware,
+the line card and the network port carry real traffic before any chip exists. The chip itself stays simulated.
+Figures are from one transmitter data sheet (2016) and one preliminary receiver data sheet (2010); both parts are
+of a kind several makers offer. Limits are computed and asserted in `standin/limits.py`.
+
+| ID | Requirement | Met by | Verified by | Status |
+|---|---|---|---|---|
+| S1 | The cooler limit is 0.40 A and 0.80 V unless a chip board is on the cooler cable (the part allows 0.6 A, 0.9 V; the chip's cooler needs 1.5 A, 3 V). One spare cable pin, grounded on the chip board only, raises it | controller rev B, chip board rev C | `standin/limits.py` | planned |
+| S2 | The firmware reads the cooler limit node and takes its set point and fault codes from it: 45 degC and too hot at 55 degC for the stand-in, 25 and 45 degC for the chip | `firmware/src/lib.rs`, pin PF0 | tests to be written | planned |
+| S3 | Laser current cannot pass the part's 125 mA absolute maximum: 27 ohm in series lets the 5 V source reach 96 to 112 mA and no more (the part works up to 95 mA) | stand-in board | `standin/limits.py` | planned |
+| S4 | Modulator bias 0 to -1 V at up to 90 mA, never beyond -2.5 V in normal operation: divider and follower on the stand-in board, fed from the controller's bias output and the -3.3 V pin; the bias is read back on the existing read-back pin | stand-in board | `standin/limits.py`: -1.85 V at most unloaded, -1.18 V at full load | planned; not single-fault safe (a shorted follower puts -3.3 V on the part) |
+| S5 | Thermistor current under 100 uA: 12 kohm in series on the stand-in board; 19 converter codes per kelvin at the set point | stand-in board | `standin/limits.py` | planned |
+| S6 | Monitor photodiode on the existing read-out (held at -2.5 V; the part allows 10 V) | stand-in board | data sheet | planned |
+| S7 | Receiver supplied between ground and the -3.3 V pin (44 mA; 134 mA on that rail in all, of 250). Its body is then at -3.3 V and must not touch the transmitter's | stand-in board | `standin/limits.py` | planned |
+| S8 | Received power on a spare photodiode read-out from the receiver's signal-strength pin (0.44 A/W) | stand-in board | - | planned; current direction to confirm on the part |
+| S9 | Link with a standard 1550 nm 40 km module: launch -1.5 to +2 dBm, extinction 7.5 to 8.5 dB, receiver -17 dBm or better from 1260 to 1565 nm, so no wavelength restriction as in D5 | data sheets | - | planned; the 5 dB attenuator rule for short fibre stays |
+
+Open before parts are ordered: whether the transmitter's 50 ohm termination is DC-coupled to ground (S4 assumes
+the worse case), the pad pitch of both flex circuits, price and single-quantity supply.
 
 ## Known inconsistencies
 

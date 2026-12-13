@@ -1,4 +1,4 @@
-"""The controller board's circuit, as data: parts, pins and nets. Rev A, never built.
+"""The controller board's circuit, as data: parts, pins and nets. Rev B, never built.
 
 Run by KiCad's Python (the socket pin order is read from the chip board file).
 make_schematic.py turns this into controller.kicad_sch, make_board.py into controller.kicad_pcb;
@@ -36,6 +36,11 @@ PD_OHM, PD_BIAS = 1000.0, -2.5                            # transimpedance, phot
 ADC_IN = PHOTODIODES + ["NTC", "MZT2", "MZT2b"]           # the far ends of the bias electrodes are read back: continuity and bias check
 DAC_CHANNELS = [s[0] for s in SOURCES] + BIAS             # 13 of 16 outputs used, in this order
 TEC_SENSE, TEC_LIMIT_A = 0.05, 1.5                        # I = (V_CTLI - 1.5 V) / (10 x 50 mohm)
+# Cooler limit: upper, lower and link resistor, from the 3.3 V rail and not from the driver's reference, so that the
+# processor can read the limit while the driver is off, and a few uA of leakage move it by millivolts only. The limit
+# pins see 3.3 V x lower / (upper + lower) = 0.20 V: 0.4 A and 0.8 V, safe for a small catalogue cooler. With the link
+# resistor in parallel with the upper one they see 0.75 V: 1.5 A and 3 V, for the chip's cooler (standin/limits.py).
+TEC_LIMIT_RAIL, TEC_DIVIDER = 3.3, (69.8e3, 4.53e3, 19.6e3)
 TEC_MIX = (100.0, 10.0)                                   # CTLI = (V_dac x 100k + 1.5 V x 10k) / 110k: floats to 1.5 V (no current) at reset
 
 for rail in "ABC":
@@ -49,7 +54,7 @@ for name, rail, full_ma, sense in SOURCES:
 # for open hardware. The set-point converters must be the "Z" (power-on at zero) version: no laser current
 # can flow before the firmware runs.
 PART = {
-    "STM32G431CBT6": "STM32G431CBT6", "RP2040": "RP2040", "W25Q16JV": "W25Q16JVSSIQ",
+    "STM32G474CET6": "STM32G474CET6", "RP2040": "RP2040", "W25Q16JV": "W25Q16JVSSIQ",
     "DAC80504": "DAC80504ZRTER (zero at power-on)", "ADS8688": "ADS8688IDBT", "OPA2333": "OPA2333AIDGKR",
     "TL074": "TL074CDR", "AO3401A": "AO3401A", "BSS138": "BSS138", "LT3045": "LT3045EDD#PBF",
     "MAX1968": "MAX1968EUI+", "TPS54202": "TPS54202DDCR", "LT1054": "LT1054CS8#PBF", "LM27761": "LM27761DSGR",
@@ -61,6 +66,9 @@ PART = {
     "12 V 3 A": "generic 5.5 x 2.1 mm barrel jack, horizontal (check pins against the footprint)",
     "USB-C DEBUG": "TYPE-C-31-M-12", "USB-C TARGET": "TYPE-C-31-M-12",
     "BOOTSEL": "B3U-1000P", "PROBE RESET": "B3U-1000P",
+    "Ethernet module J1": "generic socket strip 1x06, 2.54 mm; and order one WIZ850io Ethernet module, which plugs into this strip and the next",
+    "Ethernet module J2": "generic socket strip 1x06, 2.54 mm",
+    "RADIO (not fitted)": "not fitted; the footprint takes a pin header 1x06, 2.54 mm",
     "red": "generic 0603 LED, red", "green": "generic 0603 LED, green", "blue": "generic 0603 LED, blue",
 }
 
@@ -169,9 +177,12 @@ GROUP = "Microcontroller, its own USB, headers"
 MCU = {"PA5": "SCK", "PA6": "MISO", "PA7": "MOSI", "PB0": "CS_DAC1", "PB1": "CS_DAC2", "PB2": "CS_DAC3", "PB10": "CS_DAC4", "PB11": "CS_ADC",
        "PA11": "USB_DM", "PA12": "USB_DP", "PA13": "SWDIO", "PA14": "SWCLK", "PG10": "NRST", "PB8": "BOOT0",
        "PA0": "ITEC", "PA1": "VIN_MON", "PA4": "TEC_SET", "PB12": "EN_VQ", "PB13": "TEC_ON", "PB14": "LED_OK", "PB15": "LED_FAULT",
+       "PB3": "ETH_SCK", "PB4": "ETH_MISO", "PB5": "ETH_MOSI", "PF1": "ETH_CS", "PB6": "ETH_INT", "PC15": "ETH_RST",      # the network module on its own bus
+       "PA15": "LC_SCL", "PB9": "LC_SDA", "PA8": "LC_EN", "PB7": "LC_INT", "PA2": "RADIO_TX", "PA3": "RADIO_RX", "PC14": "RADIO_EN",
+       "PC13": "NET_WRITE", "PF0": "TEC_LIM",
        "PA9": "UART_TX", "PA10": "UART_RX", "VDD": "+3V3", "VDDA": "+3V3", "VREF+": "+3V3", "VBAT": "+3V3", "VSS": "GND", "VSSA": "GND"}
-part("U", "MCU_ST_STM32G4:STM32G431CBTx", "Package_QFP:LQFP-48_7x7mm_P0.5mm", "STM32G431CBT6", MCU,
-     nc=["PC13", "PC14", "PC15", "PF0", "PF1", "PA2", "PA3", "PA8", "PA15", "PB3", "PB4", "PB5", "PB6", "PB7", "PB9"])
+# 512 kB part: the firmware with the network stack needs 97 kB. Same package and pin numbers as the 128 kB part of rev A.
+part("U", "MCU_ST_STM32G4:STM32G474CETx", "Package_QFP:LQFP-48_7x7mm_P0.5mm", "STM32G474CET6", MCU)
 for _ in range(5):
     c("100n", "+3V3")
 c("4.7u", "+3V3", fp=F_C10); c("1u", "+3V3"); c("100n", "NRST"); r("10k", "BOOT0", "GND")
@@ -280,8 +291,10 @@ for k in range(2):
     c("100n", "+12V"); c("100n", "VNEG")
 
 # --- cooler driver ------------------------------------------------------------------------------
-# Limits: one 0.75 V divider on MAXIP, MAXIN and MAXV gives 1.5 A and 3 V. ITEC reads 1.5 V + 8 x 50 mohm x I.
-GROUP = "Cooler driver: +/-1.5 A, off until the firmware enables it, zero current while the set pin floats"
+# Limits: one divider on MAXIP, MAXIN and MAXV (I = V / (10 x 50 mohm), V_cooler = 4 x V). ITEC reads 1.5 V + 8 x 50 mohm x I.
+# The limit is the low one unless the fifth wire of the cooler cable is grounded, which only the chip board does: an
+# open pin, a four-wire cable, no cable or the stand-in front end leave 0.4 A. The processor reads the limit node (TEC_LIM).
+GROUP = "Cooler driver: +/-1.5 A or +/-0.4 A, off until the firmware enables it, zero current while the set pin floats"
 part("U", "Driver:MAX1968xUI", "Package_SO:HTSSOP-28-1EP_4.4x9.7mm_P0.65mm_EP2.85x5.4mm", "MAX1968",
      {"VDD": "V5", "PVDD1": "V5", "PVDD2": "V5", "GND": "GND", "PGND": "GND", "CTLI": "TEC_CTLI", "REF": "TEC_REF", "LX1": "TEC_LX1", "LX2": "TEC_LX2",
       "FREQ": "GND", "ITEC": "ITEC", "OS1": "TEC+", "OS2": "TEC-", "CS": "TEC_CS", "~{SHDN}": "TEC_ON", "COMP": "TEC_COMP",
@@ -291,10 +304,11 @@ r("100k", "TEC_ON", "GND")
 part("L", L_, F_IND, "3.3u 3A", {1: "TEC_LX1", 2: "TEC_CS"}); part("L", L_, F_IND, "3.3u 3A", {1: "TEC_LX2", 2: "TEC-"})
 r("50m 1%", "TEC_CS", "TEC+", fp="Resistor_SMD:R_1206_3216Metric")
 c("1u", "TEC_CS"); c("1u", "TEC-"); c("10u", "TEC+", "TEC-", fp=F_C10); c("10n", "TEC_COMP"); c("1u", "TEC_REF")
-r("100k", "TEC_REF", "TEC_MAX"); r("100k", "TEC_MAX", "GND")
+r("%gk" % (TEC_DIVIDER[0] / 1e3), "+3V3", "TEC_MAX"); r("%gk" % (TEC_DIVIDER[1] / 1e3), "TEC_MAX", "GND")
+c("100n", "TEC_MAX")
 c("10u", "V5", fp=F_C10); c("10u", "V5", fp=F_C10); c("100n", "V5")
-part("J", "Connector_Generic:Conn_02x04_Odd_Even", "Connector_PinHeader_2.54mm:PinHeader_2x04_P2.54mm_Vertical", "cable to J13",
-     {1: "TEC+", 2: "TEC+", 3: "TEC-", 4: "TEC-", 5: "NTC", 6: "NTC", 7: "GND", 8: "GND"})
+part("J", "Connector_Generic:Conn_02x05_Odd_Even", "Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Vertical", "cable to J13",
+     {1: "TEC+", 2: "TEC+", 3: "TEC-", 4: "TEC-", 5: "NTC", 6: "NTC", 7: "GND", 8: "GND", 9: "LIMIT_PIN", 10: "LIMIT_PIN"})
 
 # --- sockets onto the chip board ----------------------------------------------------------------
 GROUP = "Sockets under the board, onto the chip board's headers"
@@ -305,6 +319,33 @@ for header, (footprint, x, y, angle, pin_net) in sockets().items():
     pins = {p: ("GND" if net in ABSORBERS else net) for p, net in pin_net.items() if net not in UNUSED}
     ref = part("J", "Connector_Generic:Conn_01x%02d" % len(pin_net), footprint, "onto " + header, pins, nc=[p for p, net in pin_net.items() if net in UNUSED])
     SOCKETS[ref] = (x, y, angle)
+
+# --- network, line card, radio ---------------------------------------------------------------------
+# A ready-made Ethernet module (controller chip, transformer and jack) on two socket strips: no Ethernet circuit
+# of this board's own to review. Its strips are 20.32 mm apart, pin 1 of each 6.4 mm from the module's jack edge.
+GROUP = "Network: Ethernet module, write jumper, line-card and radio headers; cooler limit link"
+H254 = "Connector_PinHeader_2.54mm:PinHeader_%s_P2.54mm_Vertical"
+part("J", "Connector_Generic:Conn_01x06", "Connector_PinSocket_2.54mm:PinSocket_1x06_P2.54mm_Vertical", "Ethernet module J1",
+     {1: "GND", 2: "GND", 3: "ETH_MOSI", 4: "ETH_SCK", 5: "ETH_CS", 6: "ETH_INT"})
+part("J", "Connector_Generic:Conn_01x06", "Connector_PinSocket_2.54mm:PinSocket_1x06_P2.54mm_Vertical", "Ethernet module J2",
+     {1: "GND", 2: "+3V3", 3: "+3V3", 5: "ETH_RST", 6: "ETH_MISO"}, nc=[4])
+c("10u", "+3V3", fp=F_C10); c("100n", "+3V3")
+r("10k", "ETH_CS", "+3V3"); r("10k", "ETH_INT", "+3V3"); r("10k", "ETH_RST", "GND")      # deselected and held in reset until the firmware runs
+# Jumper fitted: network clients may start, set and clear. Open: they may only read and stop (firmware/src/lib.rs).
+part("J", "Connector_Generic:Conn_01x02", H254 % "1x02", "NET WRITE", {1: "NET_WRITE", 2: "GND"}); r("10k", "NET_WRITE", "+3V3")
+# Line card (10 Gb/s data path): it makes its own supplies from 12 V. Two-wire bus, enable (low at reset), interrupt.
+part("J", "Connector_Generic:Conn_02x04_Odd_Even", H254 % "2x04", "LINE CARD",
+     {1: "+12V", 2: "+12V", 3: "GND", 4: "GND", 5: "LC_SDA", 6: "LC_SCL", 7: "LC_EN", 8: "LC_INT"})
+r("4.7k", "LC_SDA", "+3V3"); r("4.7k", "LC_SCL", "+3V3"); r("10k", "LC_EN", "GND"); r("10k", "LC_INT", "+3V3")
+# Radio: a header for a certified module with a serial port. Not fitted, and no firmware for it: a 2.4 GHz
+# transmitter lies inside the receiver's band. Check the 3.3 V budget before fitting one.
+part("J", "Connector_Generic:Conn_01x06", H254 % "1x06", "RADIO (not fitted)",
+     {1: "+3V3", 2: "GND", 3: "RADIO_TX", 4: "RADIO_RX", 5: "RADIO_EN", 6: "GND"})
+r("10k", "RADIO_EN", "GND")
+# Cooler limit link (see the cooler driver): the transistor is on with its gate at ground, off with it open.
+part("Q", "Transistor_FET:AO3401A", F_SOT23, "AO3401A", {"G": "LIMIT_G", "S": "+3V3", "D": "TEC_LINK"})
+r("%gk" % (TEC_DIVIDER[2] / 1e3), "TEC_LINK", "TEC_MAX"); r("1M", "LIMIT_G", "+3V3"); r("1k", "LIMIT_PIN", "LIMIT_G")
+r("10k", "TEC_MAX", "TEC_LIM"); c("100n", "TEC_LIM")
 
 if __name__ == "__main__":
     with open(os.path.join(HERE, "channels.csv"), "w", newline="") as f:

@@ -45,7 +45,7 @@ if [ "${1:-board}" = board ]; then
   cli pcb render --side top -w 1800 -h 2400 -o drawings/render_top.png picdemo01.kicad_pcb
   cli pcb render -o drawings/render_iso.png -w 1700 -h 1100 --rotate "-50,0,30" --perspective picdemo01.kicad_pcb
   "$PY" pcb/bond_diagram.py
-  "$FREECAD" pcb/assembly.py | tail -2
+  out=$("$FREECAD" pcb/assembly.py | tail -2); echo "$out"; echo "$out" | grep -q "OK: assembly.step"   # FreeCAD exits 0 when the script raises
 fi
 if [ "${1:-}" = controller ]; then
   "$KICAD/python" controller/circuit.py | tail -1

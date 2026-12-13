@@ -26,6 +26,7 @@ PATHS = [   # net, source pad, load pads, required width (None: report only)
     ("V5_SW", "U1.2", ("L1.1",), 0.5),
     ("V6_SW", "U2.2", ("L2.1",), 0.5),
     ("+12V", "D1.1", ("U1.3", "U2.3", "U8.8", "U31.4", "U32.4"), None),
+    ("+12V", "D1.1", ("J15.1", "J15.2"), 0.5),            # the line card: about 0.6 A
     ("V6", "L2.2", ("U3.1", "U4.1", "U5.1"), None),
     ("VQA", "U3.10", ("U20.8", "U21.8", "U22.8", "U23.8", "U24.8"), None),
 ]

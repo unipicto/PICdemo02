@@ -10,7 +10,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "controller"))
-from circuit import BIAS_GAIN, DAC_FULL_SCALE, PD_BIAS, SOURCES, TEC_SENSE, V_RAIL    # the controller as drawn
+from circuit import BIAS_GAIN, DAC_FULL_SCALE, PD_BIAS, SOURCES, TEC_DIVIDER, TEC_LIMIT_RAIL, TEC_SENSE, V_RAIL    # the controller as drawn
 
 # --- the parts ---------------------------------------------------------------------------------
 LASER_OP_MAX, LASER_ABS_MAX, LASER_VF = 95.0, 125.0, (1.06, 1.6)      # mA end of life, mA absolute, V
@@ -23,9 +23,9 @@ MONITOR_REVERSE_MAX = 10.0                                            # V
 RX_SUPPLY, RX_CURRENT = (2.97, 3.63), 44.0                           # V, mA
 
 # --- the controller, rev B ---------------------------------------------------------------------
-# Limit divider from the driver's 1.5 V reference. A P-channel transistor puts the link resistor in parallel with the
+# Limit divider from the 3.3 V rail. A P-channel transistor puts the link resistor in parallel with the
 # upper one while its gate is grounded: only the chip board grounds it, through one pin of the cooler cable.
-TEC_REF, TEC_UP, TEC_LOW, TEC_LINK = 1.5, 301e3, 46.4e3, 54.9e3
+TEC_UP, TEC_LOW, TEC_LINK = TEC_DIVIDER
 NTC_REF, NTC_FIXED = 2.5, 10e3
 BIAS_SERIES = 1e3
 VEE, VEE_MAX_MA = -3.3, 250.0
@@ -42,7 +42,7 @@ TERMINATION = 50.0       # ohm to ground inside the transmitter, if it is DC-cou
 def tec_limit(linked):
     """Cooler limit (A, V): open link (no chip board on the cable) gives the low one."""
     up = TEC_UP * TEC_LINK / (TEC_UP + TEC_LINK) if linked else TEC_UP
-    v = TEC_REF * TEC_LOW / (up + TEC_LOW)
+    v = TEC_LIMIT_RAIL * TEC_LOW / (up + TEC_LOW)
     return v / (10 * TEC_SENSE), 4 * v
 
 
@@ -73,7 +73,10 @@ if __name__ == "__main__":
     print("cooler limit, no chip board on the cable  %.2f A, %.2f V   (part: %.1f A, %.1f V absolute)" % (*low, *TEC_ABS))
     print("cooler limit, chip board on the cable     %.2f A, %.2f V" % high)
     assert low[0] < TEC_ABS[0] and low[1] < TEC_ABS[1] and abs(high[0] - 1.5) < 0.01 and abs(high[1] - 3.0) < 0.02
-    assert TEC_REF / (TEC_LOW * 2) < 20e-6, "limit divider loads the reference"
+    # worst case for the small cooler: rail 3 % high, both resistors 1 % the wrong way, 1 uA of leakage into the node (estimate)
+    worst = TEC_LIMIT_RAIL * 1.03 * TEC_LOW * 1.01 / (TEC_UP * 0.99 + TEC_LOW * 1.01) + 1e-6 * TEC_UP * TEC_LOW / (TEC_UP + TEC_LOW)
+    print("  worst case without the chip board      %.2f A, %.2f V" % (worst / (10 * TEC_SENSE), 4 * worst))
+    assert worst / (10 * TEC_SENSE) < TEC_ABS[0] and 4 * worst < TEC_ABS[1]
     print("  shortcut: 0.40 A is under the 0.50 A the part may need at a 75 C case; raise the lower resistor if a hot case is ever tested")
 
     lim = [laser_limit(vf) for vf in LASER_VF]

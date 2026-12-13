@@ -1,8 +1,8 @@
-# Controller board, rev A
+# Controller board, rev B
 
 Status: **routed, every automated check passes, fabrication files exported; not reviewed by a person and
-never built.** The circuit and schematic are complete and checked against each other; all 404 parts are
-placed; all 892 connections are made; KiCad's rule check is at zero in every category; the high-current
+never built.** The circuit and schematic are complete and checked against each other; all 427 parts are
+placed; every connection is made; KiCad's rule check is at zero in every category; the high-current
 paths are measured and meet their widths. A board laid out by an autorouter should be looked over by
 someone who lays out boards before money is spent on it. One current source and the cooler set-point
 are simulated with generic part models (below).
@@ -21,17 +21,52 @@ The first outline was 70 x 70 mm. The circuit did not fit; the block grew to 98 
 | Power in | barrel jack, two switching regulators, 3.3 V and 5 V linear regulators | 12 V to 5 V, 6 V, 3.3 V |
 | Quiet rails | three low-noise regulators, off until enabled | 5 V for the current sources, one rail per transmitter and one for the receive amplifier |
 | Negative rails | two charge pumps | about -11 V for the bias amplifiers, -3.3 V for the receive amplifier die |
-| Controller | 32-bit microcontroller, USB-C "TARGET" | sequencing, limits, host commands |
+| Controller | 32-bit microcontroller (512 kB flash), USB-C "TARGET" | sequencing, limits, host commands |
+| Network port | plug-in Ethernet module on two socket strips, on its own serial bus; NET WRITE jumper | the same commands over TCP port 5025; read-only until the jumper is fitted |
+| Expansion headers | LINE CARD (12 V, two-wire bus, enable, interrupt); RADIO (serial port, not fitted) | the data-path card of the next step; a place for a certified radio module |
 | Programmer and debugger | second microcontroller with flash and crystal, USB-C "DEBUG", two buttons | debug access and a serial port to the controller, with nothing else to plug in |
 | Set-point converters | four 4-channel, 16-bit | 11 currents, 2 bias voltages |
 | Read-out converter | 8-channel, 16-bit | 5 photodiode currents, thermistor, 2 bias read-backs |
 | Current sources, 11 | op-amp pair, two transistors, sense resistor each | 150, 50 or 20 mA full scale |
 | Photodiode read-out and bias | two quad op-amps | 1 kΩ per photodiode, pads held at -2.5 V; bias 0 to -8.1 V |
-| Cooler driver | bidirectional driver, 1.5 A limit | holds the carrier temperature |
+| Cooler driver | bidirectional driver; limit 0.4 A, or 1.5 A when the chip board is on the cable | holds the carrier temperature |
 
 Safe states are made by resistors, not by firmware: the quiet rails and the cooler are off until a pin is
-driven high, the converters reset to zero, the cooler gives no current while its set pin floats, and each
+driven high, the Ethernet module is held in reset, the line card and radio enables are held low, the converters reset to zero, the cooler gives no current while its set pin floats, and each
 current source cannot exceed 135 % of its full scale whatever the converter says.
+
+## What rev B adds
+
+- **Network port.** A ready-made Ethernet module (controller chip, transformer and jack on one small board)
+  plugs into two 6-pin socket strips at the west edge, its jack 2.7 mm proud of the board. This board has no
+  Ethernet circuit of its own to get wrong. The strips are 20.32 mm apart with pin 1 of each 6.4 mm from the
+  module's jack-side edge, read from the module's dimension drawing; `make_board.py` checks every socket
+  contact against those numbers. The module draws about 0.14 A from the 3.3 V regulator (1 A part, fed from
+  6 V: about 0.4 W more heat in it). Only low parts lie under the module, and nothing to plug, press or see.
+- **NET WRITE jumper.** Open: a network client can read and stop. Fitted: it can also start and set, and must
+  then keep talking (`docs/user_guide.md`, network port).
+- **Processor with 512 kB of flash**, same family, package and pin numbers as rev A's 128 kB part (compared
+  pin by pin in KiCad's symbol library). The firmware with the network stack is 99 kB.
+- **Cooler limit that follows the hardware.** The limit divider gives 0.4 A and 0.8 V. A transistor raises it
+  to 1.5 A and 3 V only while the fifth wire of the cooler cable is grounded, which only the chip board does.
+  The divider hangs on the 3.3 V rail, not on the driver's reference: the limit can then be read while the
+  driver is off, and the worst case without the chip board (rail 3 % high, resistors 1 % off, 1 µA of
+  leakage) is 0.43 A and 0.86 V, inside the small cooler's 0.6 A and 0.9 V.
+  The processor reads the limit node (PF0) and takes its temperature settings from it; a reading that is
+  neither value refuses `start`. Reason: the same controller must also drive the small cooler of the
+  stand-in front end, which 1.5 A would destroy (`standin/limits.py`).
+- **LINE CARD header** (2x4, 2.54 mm): 12 V and ground on two pins each, a two-wire bus with 4.7 kΩ pull-ups,
+  an enable (low at reset) and an interrupt. The card makes its own supplies from 12 V.
+- **RADIO header** (1x6, not fitted): 3.3 V, ground, a serial port and an enable. No firmware uses it. A
+  2.4 GHz transmitter lies inside the receiver's band; check the 3.3 V budget before fitting a module.
+- The status lights and the two debug headers moved to the west edge beside the module, labelled. The
+  silkscreen marks the jack side of the module; fitted the other way round it would be destroyed.
+
+Open on rev B: the Ethernet module's pin table and drawing were read from its maker's documentation page,
+not from a part in hand; whether the module carries its own hardware address is not confirmed (the firmware
+makes one from the processor's serial number); that the driver's limit pins take a voltage from another
+source than its own reference is how its formulas read, and is to be confirmed on its data sheet (the
+sheet could not be fetched when this was drawn); the 1 µA leakage figure is an estimate.
 
 ## Programming and debugging
 
@@ -50,7 +85,7 @@ current source cannot exceed 135 % of its full scale whatever the converter says
 | File | What |
 |---|---|
 | `circuit.py` | the circuit as data: every part, pin and net |
-| `kisym.py`, `make_schematic.py` | writes the 22-page KiCad schematic and asserts that KiCad's netlist equals `circuit.py` |
+| `kisym.py`, `make_schematic.py` | writes the 23-page KiCad schematic and asserts that KiCad's netlist equals `circuit.py` |
 | `make_board.py` | places every part and writes the rules: outline keep-outs, track widths per net |
 | `autoroute.py` | routes with Freerouting, imports the result, widens supply tracks, checks widths and plane connections |
 | `relay.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; measures the copper from each source to each load |
@@ -70,6 +105,7 @@ current source cannot exceed 135 % of its full scale whatever the converter says
 - Inner layers are a ground plane and a 3.3 V plane. Every surface pad on those nets has its own via or
   hole within 2.2 mm of track (script check, limit 3 mm).
 - Track widths: 0.5 mm on supply rails, 0.8 mm on the 12 V input and the cooler path, 0.15 mm elsewhere.
+- Gap: 0.15 mm everywhere.
 - The cooler driver's power pins are laid by rule in `autoroute.py` before the router runs, and locked.
   Its supply and switch pins alternate along both sides of the package; left to the router they shared
   one thin channel (0.2 mm at the narrowest, for up to 1.5 A). Now the ground pins go straight into the
@@ -77,10 +113,24 @@ current source cannot exceed 135 % of its full scale whatever the converter says
   face that runs to a 10 µF capacitor, and the switch pins run out as fingers into a 0.8 mm bar to the
   inductor.
 - After routing, `autoroute.py` widens supply tracks in 2 mm pieces as far as the rule check allows and
-  `relay.py` re-lays or pours what is still thin. On the committed run `relay.py` found nothing to do.
-- The router sometimes squeezes a signal track below the minimum width through a gap that is too small
-  (seen in two of four runs). `autoroute.py` brings such pieces (under 1 mm long) up to the minimum;
-  KiCad's rule check then fails on clearance, and the answer is another run.
+  `relay.py` re-lays or pours every stretch still under 0.5 mm. On the committed run it re-laid 11 mm,
+  added 6 pours and found a wide path for every stretch.
+- By default the router necks a track down to 75 % of its width at a fine-pitch pin: 0.11 mm here, under
+  the 0.15 mm minimum. Brought up to the minimum afterwards, such exits ended 0.12 to 0.13 mm from the
+  neighbouring pin (four rev B runs in a row, one to four places each). `autoroute.py` now sets the
+  router's neck width to 0.15 mm; the boards routed since pass the rule check at the plain gap.
+- The router stores its options in a profile and reads them back on the next run. `autoroute.py` gives it
+  a profile folder of its own (`_dl/freerouting/profile`), so a run depends on the script alone, and
+  switches its usage statistics off.
+- The router is told to keep a wide net wide up to the neck at the pin (`start_necked` off). Before, it
+  laid the whole 5 V trunk to the cooler driver, about 80 mm, at pin width through bundles of signal
+  tracks, where nothing can widen it: eight rev B runs in a row failed the width check there. The first
+  run with the setting passed; one run is not a statistic.
+- The widening step asks KiCad's rule check for every collision of a track at once. With the default
+  (first collision only) it ran out of rounds on two of three rev B runs.
+- The cooler driver's block is pinned beside its cable header (`PINNED` in `make_board.py`): short cooler
+  leads, and the block shape that the rule-laid power pins need. All other blocks pack around it in
+  `circuit.py`'s order.
 - Runs took 95 minutes before the cooler driver's pins were laid by rule and 2 to 3 minutes after. Why
   is not established: the analogue 5 V and -3.3 V rails left the wide class at the same time.
 - A supply-first run (supply nets routed alone, locked, then the rest) was tried and came out worse.
@@ -109,12 +159,14 @@ on a 0.05 mm grid and the widest track that fits all the way from source to load
 | TEC- | L4.2 | J6.4 | 0.80 |
 | VIN_RAW | J1.1 | D1.2 | 0.80 |
 | V5_SW | U1.2 | L1.1 | 0.50 |
-| V6_SW | U2.2 | L2.1 | 0.50 |
+| V6_SW | U2.2 | L2.1 | 0.60 |
 | +12V | D1.1 | U1.3 | 0.80 |
 | +12V | D1.1 | U2.3 | 0.80 |
 | +12V | D1.1 | U8.8 | 0.80 |
 | +12V | D1.1 | U31.4 | 0.80 |
 | +12V | D1.1 | U32.4 | 0.80 |
+| +12V | D1.1 | J15.1 | 0.80 |
+| +12V | D1.1 | J15.2 | 0.80 |
 | V6 | L2.2 | U3.1 | 0.50 |
 | V6 | L2.2 | U4.1 | 0.50 |
 | V6 | L2.2 | U5.1 | 0.50 |
@@ -181,13 +233,18 @@ written; a 200 000-step random walk never shows a converter code while the rails
 reads all eight read-out converter inputs (the thermistor is input 5, counting from 0), the cooler
 current and the 12 V monitor, runs one control step, and
 writes the 16 set-point outputs, the cooler set-point and the enables, set values before enables. It
-answers the commands on both serial ports: the probe's (115 200 baud) and the board's own USB port.
-Built: `firmware/picdemo01-controller.hex`, 56 kB of the 128 kB flash. Never run on a board.
+answers the commands on both serial ports, the probe's (115 200 baud) and the board's own USB port, and to
+one network client on TCP port 5025. It also reads the NET WRITE jumper and the cooler limit node every
+step. The network part asks for an address by DHCP under the name `picdemo01`; with a cable in and no answer
+for 10 s it takes a link-local address (169.254.x.y from the processor's serial number), as a PC on a
+direct cable does. `ip` on any port shows the address.
+Without the module that part ends at start-up and the rest runs on.
+Built: `firmware/picdemo01-controller.hex`, 99 kB of the 512 kB flash. Never run on a board.
 
 - Build: `rustup target add thumbv7em-none-eabihf`, then `cargo build --release` in `firmware/board/`.
   `./build.sh controller` also writes the hex file (needs `rustup component add llvm-tools`).
 - Flash through the on-board probe with a tool that speaks its protocol, for example
-  `probe-rs download --chip STM32G431CBTx --binary-format hex firmware/picdemo01-controller.hex`.
+  `probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo01-controller.hex`.
 - From memory, to check against the data sheets at bring-up: the set-point frame in `dac_frame`, the
   read-out converter's channel command (0xC000 + channel x 0x400, result one frame later), SPI mode 1
   for both, and the read-out converter left at its reset range (±10.24 V).

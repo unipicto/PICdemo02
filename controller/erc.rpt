@@ -1,4 +1,4 @@
-ERC report (2026-12-12T11:13:36, Encoding UTF8)
+ERC report (2026-12-13T22:53:38, Encoding UTF8)
 Report includes: Errors, Warnings, Exclusions
 
 ***** Sheet /
@@ -44,6 +44,8 @@ Report includes: Errors, Warnings, Exclusions
 ***** Sheet /20 Cooler driver/
 
 ***** Sheet /21 Sockets under the board, onto the chip board's headers/
+
+***** Sheet /22 Network/
 
  ** ERC messages: 0  Errors 0  Warnings 0
 

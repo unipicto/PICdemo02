@@ -115,7 +115,7 @@ for label, shape in ctl:
         if near(shape, other) and not mate(label, other_label) and shape.common(other).Volume > 1e-6:
             clashes.append("%s / %s" % (label, other_label))
 assert not clashes, "controller clashes: " + ", ".join(clashes)
-sockets = [s for l, s in ctl if "PinSocket" in l]
+sockets = [s for l, s in ctl if "PinSocket" in l and "P1.27mm" in l]         # the 2.54 mm strips on top carry the Ethernet module
 headers = [s for l, s in zip(chip_labels, solids) if "PinHeader_1x" in l]
 assert len(sockets) == 5 and all(any(near(s, h) for h in headers) for s in sockets), "a socket is not over a header"
 print("controller board bottom z %.2f: %d solids, sockets on %d headers, no clashes" % (z_ctl, len(ctl), len(sockets)))

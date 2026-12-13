@@ -11,7 +11,7 @@ PART = {  # placement-file value -> what to order
     "1x09 header 1.27mm": "generic pin header 1x09, 1.27 mm, gold plated; mating height to suit the controller's sockets",
     "1x05 header 1.27mm": "generic pin header 1x05, 1.27 mm, gold plated; mating height to suit the controller's sockets",
     "1x01 header 1.27mm": "generic pin header 1x01, 1.27 mm, gold plated; mating height to suit the controller's sockets",
-    "2x04 header 2.54mm": "generic pin header 2x04, 2.54 mm, gold plated",
+    "2x05 header 2.54mm": "generic pin header 2x05, 2.54 mm, gold plated",
     "InP_TRX_demo_revB": "the InP chip, inp_blocks.gds (built in a multi-project wafer run)",
 }
 OFF_BOARD = [  # mounted with the chip, not placed on the board itself

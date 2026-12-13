@@ -20,7 +20,7 @@ import pcbnew
 
 PCB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "controller.kicad_pcb")
 WIDE = {"V5": 0.8, "TEC_LX1": 0.8, "TEC_LX2": 0.8, "+12V": 0.8, "VQA": 0.5}     # short net name -> track width, mm
-THIN, NECK, NECK_REACH, CLEAR, G, SLACK = 0.3, 0.2, 1.5, 0.15, 0.1, 0.03
+THIN, NECK, NECK_REACH, CLEAR, G, SLACK = 0.5, 0.2, 1.5, 0.15, 0.1, 0.03      # THIN: below what check_supply.py asks of these nets
 VIA, DRILL, VIA_COST, LIMIT, POUR = 0.8, 0.4, 60, 3000000, 1.5
 mm = pcbnew.ToMM
 board = pcbnew.LoadBoard(PCB)

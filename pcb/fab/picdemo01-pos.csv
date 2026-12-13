@@ -10,5 +10,5 @@ Ref,Val,Package,PosX,PosY,Rot,Side
 "J10","SMA edge-launch jack","SMA_edge_launch_1.6mm",6.500000,58.400000,90.000000,top
 "J11","SMA edge-launch jack","SMA_edge_launch_1.6mm",6.500000,1.600000,-90.000000,top
 "J12","1x05 header 1.27mm","PinHeader_1x05_P1.27mm_Vertical",14.000000,32.540000,0.000000,top
-"J13","2x04 header 2.54mm","PinHeader_2x04_P2.54mm_Vertical",1.900000,33.810000,0.000000,top
+"J13","2x05 header 2.54mm","PinHeader_2x05_P2.54mm_Vertical",1.900000,35.080000,0.000000,top
 "U1","InP_TRX_demo_revB","",27.000000,28.700000,0.000000,top

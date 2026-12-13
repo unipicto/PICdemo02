@@ -3,7 +3,7 @@
     <KiCad>/bin/python.exe controller/make_board.py
 
 Placement only: block by block as the schematic pages, parts in the order circuit.py lists them. Ground and
-3.3 V are inner planes. Routing is done by autoroute.py (Freerouting). Rev A, never built: review before ordering.
+3.3 V are inner planes. Routing is done by autoroute.py (Freerouting). Rev B, never built: review before ordering.
 """
 import json
 import os
@@ -39,9 +39,19 @@ BODY, TONGUE = (X0, 10.0, 74.0, 140.0), (74.0, 53.0, 110.0, 97.0)     # the tong
 WINDOW, CABLE = (96.0, 64.0, 110.0, 86.0), (74.9, 67.0, 83.4, 83.0)    # open over the chip and fibre; hole for the cooler cable down to J13
 OUTLINE = [(X0, 10), (74, 10), (74, 53), (110, 53), (110, 64), (96, 64), (96, 86), (110, 86), (110, 97), (74, 97), (74, 140), (X0, 140)]
 HOLES = [(89.0, 63.0), (89.0, 87.0), (X0 + 3.5, 136.5), (70.5, 136.5), (70.5, 13.5), (X0 + 3.5, 13.5)]     # the first two are shared with the chip board
-FIXED = {"12 V 3 A": (X0 + 14.1, 47.0), "USB-C DEBUG": (X0 + 3.2, 68.0), "USB-C TARGET": (X0 + 3.2, 92.0), "cable to J13": (68.5, 71.2),
-         "BOOTSEL": (X0 + 4.0, 77.5), "PROBE RESET": (X0 + 4.0, 82.0)}
-LABELS = (("12 V", (X0 + 1.0, 55.0)), ("USB DEBUG", (X0 + 1.0, 61.4)), ("BOOTSEL", (X0 + 6.3, 77.5)), ("PROBE RESET", (X0 + 6.3, 82.0)), ("USB TARGET", (X0 + 1.0, 85.4)))
+# The Ethernet module (23 x 25 mm) lies with its board edge on the west edge and its jack 2.7 mm proud of it. From the
+# module's drawing: strips 20.32 mm apart, pin 1 of each 6.4 mm from the jack-side edge; seen from above with the jack
+# to the west, strip J1 is the southern one.
+ETH_Y, ETH_ROWS, ETH_PIN1, ETH_BODY = 118.0, 20.32, 6.4, (25.0, 23.0)
+MODULE = (X0, ETH_Y - ETH_BODY[1] / 2, X0 + ETH_BODY[0], ETH_Y + ETH_BODY[1] / 2)      # low parts may lie under it (it stands on its socket strips, about 8 mm up), but nothing to plug, press or see
+FIXED = {"12 V 3 A": (X0 + 14.1, 47.0), "USB-C DEBUG": (X0 + 3.2, 68.0), "USB-C TARGET": (X0 + 3.2, 92.0), "cable to J13": (68.5, 69.9),
+         "BOOTSEL": (X0 + 4.0, 77.5), "PROBE RESET": (X0 + 4.0, 82.0),
+         "Ethernet module J1": (X0 + ETH_PIN1, ETH_Y + ETH_ROWS / 2, 90), "Ethernet module J2": (X0 + ETH_PIN1, ETH_Y - ETH_ROWS / 2, 90),
+         "LINE CARD": (68.0, 21.0), "NET WRITE": (69.3, 34.0), "RADIO (not fitted)": (69.3, 41.5),      # at the east edge, north of the tongue
+         "green": (X0 + 2.0, 99.0), "red": (X0 + 2.0, 102.0), "SWD": (X0 + 11.0, 100.5, 90), "UART": (X0 + 20.0, 100.5, 90)}      # in reach beside the module
+LABELS = (("12 V", (X0 + 1.0, 55.0)), ("USB DEBUG", (X0 + 1.0, 61.4)), ("BOOTSEL", (X0 + 6.3, 77.5)), ("PROBE RESET", (X0 + 6.3, 82.0)), ("USB TARGET", (X0 + 1.0, 85.4)),
+          ("<JACK ETHERNET", (X0 + 1.0, ETH_Y - ETH_BODY[1] / 2 - 1.2)), ("OK", (X0 + 4.0, 99.0)), ("FAULT", (X0 + 4.0, 102.0)), ("LINE CARD 12V", (62.8, 18.9)), ("NET WRITE", (65.6, 31.9)), ("RADIO", (68.4, 39.4)))
+PINNED = {"Cooler driver": (44.0, 58.0)}                      # beside its cable header: short cooler leads, and the block shape autoroute.py's fan-out is laid for
 AREA = (X0 + 1.0, 11.0, 73.2, 139.0)                          # where the blocks go: west of the tongue, east of the connectors
 
 board = pcbnew.BOARD()
@@ -145,7 +155,7 @@ def put(fp, x, y, angle=0):
 reserved = [(x - 3.6, y - 3.6, x + 3.6, y + 3.6) for x, y in HOLES] + [(x - 0.3, y - 0.9, x + 0.75 * len(s) + 0.5, y + 0.9) for s, (x, y) in LABELS]
 for ref, (p, fp) in parts.items():
     if p["value"] in FIXED:
-        x, y = FIXED[p["value"]]
+        x, y, *turned = FIXED[p["value"]]
         if "USB" in p["value"] or "12 V" in p["value"]:        # mouth to the west: the pads sit east of the middle of the part
             def lean(a):
                 fp.SetOrientationDegrees(a); fp.SetPosition(pt(0, 0)); bb = yard(fp)
@@ -155,7 +165,7 @@ for ref, (p, fp) in parts.items():
             put(fp, x - (bb[0] + bb[2]) / 2 + (bb[2] - bb[0]) / 2 - (bb[2] - bb[0]) / 2, y - (bb[1] + bb[3]) / 2, angle)   # centred on y
             bb = yard(fp); fp.Move(pt(round(((X0 if "12 V" in p["value"] else X0 - 1.0) - bb[0]) / G) * G, 0))           # the USB sockets stand 1 mm proud of the edge
         else:
-            put(fp, x, y)
+            put(fp, x, y, *turned)
         reserved.append(yard(fp))
     elif ref in circuit.SOCKETS:
         x, y, angle = circuit.SOCKETS[ref]
@@ -167,23 +177,31 @@ groups, misfit = {}, []
 for ref, (p, fp) in parts.items():
     if p["value"] not in FIXED and ref not in circuit.SOCKETS:
         groups.setdefault(p["group"], []).append(fp)
-for group, fps in groups.items():
+access = lambda fps: any(fp.GetReference()[0] in "JS" or "LED" in fp.GetFPIDAsString() for fp in fps)      # something to plug, press or see
+pin = lambda group: next((at for name, at in PINNED.items() if group.startswith(name)), None)
+for group, fps in sorted(groups.items(), key=lambda g: pin(g[0]) is None):      # pinned blocks first, the others in circuit.py's order around them
     sizes = []
     fps.sort(key=lambda fp: -round(yard(fp)[3] - yard(fp)[1]))     # tall parts first, so each row holds parts of one height; the listed order is kept within a height
     for fp in fps:
         put(fp, 0, 0); bb = yard(fp); e = 0.7 if fp.GetPadCount() > 6 else 0.0      # room for the fan-out of parts with many pins
         sizes.append((bb[2] - bb[0] + 2 * e, bb[3] - bb[1] + 2 * e, bb[0] - e, bb[1] - e))
-    wide = max(max(s[0] for s in sizes) + GAP, (1.1 * sum((s[0] + GAP) * (s[1] + GAP) for s in sizes)) ** 0.5)
-    rows, row, used = [], [], 0.0
-    for i, s in enumerate(sizes):
-        if row and used + s[0] + GAP > wide:
-            rows.append(row); row, used = [], 0.0
-        row.append(i); used += s[0] + GAP
-    rows.append(row)
-    w = max(sum(sizes[i][0] + GAP for i in r) for r in rows)
-    h = sum(max(sizes[i][1] for i in r) + GAP for r in rows)
-    spot = next(((x, y) for x in np.arange(AREA[0], AREA[2] - w, 0.5) for y in np.arange(AREA[1], AREA[3] - h, 0.5)      # first free place, west first
-                 if not any(x < r[2] + CHANNEL and x + w + CHANNEL > r[0] and y < r[3] + CHANNEL and y + h + CHANNEL > r[1] for r in reserved)), None)
+    taken = reserved + [MODULE] * access(fps)
+    square = max(max(s[0] for s in sizes) + GAP, (1.1 * sum((s[0] + GAP) * (s[1] + GAP) for s in sizes)) ** 0.5)
+    for stretch in (1.0,) if pin(group) else (1.0, 1.4, 0.75, 1.8, 2.3):               # near square first; a wider or taller block only if that finds no room
+        wide = max(max(s[0] for s in sizes) + GAP, square * stretch)
+        rows, row, used = [], [], 0.0
+        for i, s in enumerate(sizes):
+            if row and used + s[0] + GAP > wide:
+                rows.append(row); row, used = [], 0.0
+            row.append(i); used += s[0] + GAP
+        rows.append(row)
+        w = max(sum(sizes[i][0] + GAP for i in r) for r in rows)
+        h = sum(max(sizes[i][1] for i in r) + GAP for r in rows)
+        xs, ys = ([v] for v in pin(group)) if pin(group) else (np.arange(AREA[0], AREA[2] - w + GAP, 0.5), np.arange(AREA[1], AREA[3] - h + GAP, 0.5))
+        spot = next(((x, y) for x in xs for y in ys      # first free place, west first; the last row and column need no gap after them
+                     if not any(x < r[2] + CHANNEL and x + w + CHANNEL > r[0] and y < r[3] + CHANNEL and y + h + CHANNEL > r[1] for r in taken)), None)
+        if spot:
+            break
     if not spot:
         misfit.append("%s %.0f x %.0f" % (group[:30], w, h))
         continue
@@ -212,6 +230,11 @@ for ref, (p, fp) in parts.items():
     assert ref in circuit.SOCKETS or not fp.IsFlipped(), ref + " is on the bottom face"
     assert ref in circuit.SOCKETS or bb[2] <= BODY[2], ref + " is on the tongue, over the chip board"
     assert p["value"] not in FIXED or "USB" not in p["value"] and "12 V" not in p["value"] or bb[0] <= X0 + 0.05, ref + " is not at the west edge"
+    if p["value"].startswith("Ethernet module"):          # every socket contact where the module's drawing puts its pin
+        row = ETH_Y + (ETH_ROWS / 2 if p["value"].endswith("J1") else -ETH_ROWS / 2)
+        for q in fp.Pads():
+            want = (X0 + ETH_PIN1 + 2.54 * (int(q.GetNumber()) - 1), row)
+            assert abs(ToMM(q.GetPosition().x) - want[0]) < 0.06 and abs(ToMM(q.GetPosition().y) - want[1]) < 0.06, "%s pin %s is not under the module's pin" % (ref, q.GetNumber())
 
 # --- planes, keep-outs, labels ----------------------------------------------------------------------------
 for name, layer in PLANES.items():
@@ -238,7 +261,7 @@ for ref, (p, fp) in parts.items():                        # the USB sockets stan
     for g in [g for g in fp.GraphicalItems() if g.GetLayer() == pcbnew.F_SilkS and ToMM(g.GetBoundingBox().GetLeft()) < X0 + 0.3]:
         fp.Remove(g)
 
-text("PICdemo01 controller rev A", (75.5, 59.0), 1.1)
+text("PICdemo01 controller rev B", (75.5, 59.0), 1.1)
 for label, (x, y) in LABELS:
     text(label, (x, y), 0.9)
 DX = 34.0                                                 # everything above is in the chip board's coordinates; this puts the board on the drawing sheet
@@ -249,7 +272,7 @@ ds.SetAuxOrigin(pt(X0 + DX, Y1))
 ds.m_MinClearance, ds.m_TrackMinWidth, ds.m_CopperEdgeClearance = mm(CLEAR), mm(TRACK), mm(EDGE)
 pcbnew.ZONE_FILLER(board).Fill(board.Zones())
 title = board.GetTitleBlock()
-title.SetTitle("PICdemo01 controller board"); title.SetRevision("A"); title.SetDate("2026-12-10")
+title.SetTitle("PICdemo01 controller board"); title.SetRevision("B"); title.SetDate("2026-12-13")
 title.SetComment(0, "Generated by controller/make_board.py from controller/circuit.py. Never built.")
 pcbnew.SaveBoard(OUT, board)
 with open(OUT, encoding="utf-8") as f:                    # A3 paper: the scripting interface has no call for it

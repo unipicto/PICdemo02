@@ -43,11 +43,12 @@ One command per line, lower case. Replies are one line.
 | Command | What it does | Reply |
 |---|---|---|
 | `status` | Reports the state | `Off`, `Cooling`, `Running`, or `Fault(<cause>)` |
-| `start` | From `Off`: cooler on, then rails and currents once the temperature holds | `ok`, or `refused: cooler limit not recognised` (controller rev B: the cooler limit setting could not be read) |
+| `start` | From `Off`: cooler on, then rails and currents once the temperature holds | `ok`, or `refused: cooler limit not recognised` (the cooler limit the board is strapped to is neither 0.4 A nor 1.5 A: check the cooler cable) |
 | `stop` | Everything off; set values kept. A fault stays latched | `ok` |
 | `clear` | Leaves a fault for `Off` and sets every value back to zero: set them again on purpose | `ok` |
 | `set <name> <value>` | Sets a current (mA) or a bias (V, negative). Takes effect while running, at the ramp rate | `ok`, or `refused: unknown channel`, `refused: above full scale`, `refused: wrong sign` |
 | `read` | All read-out inputs and the cooler current; values at most 10 ms old | see below |
+| `ip` | Controller rev B: the network port's address | `<address> port 5025`, or `no address yet: no module or no cable` |
 | anything else | | `?` |
 
 On the network port, `start`, `clear` and `set` answer `refused: the network port is read-only without the NET jumper`
@@ -103,10 +104,11 @@ and set the values again.
 | USB | DEBUG: debug probe and serial port. TARGET: serial port. Both USB 2.0, USB-C. The USB identity is a development test ID (1209:0001) |
 | LEDs | blue: probe running. Green: `Running`. Red: a fault is latched |
 | Buttons | BOOTSEL and PROBE RESET: only to load the probe firmware |
-| Headers | SWD (5-pin, 1.27 mm): external debug probe. UART (3-pin, 2.54 mm): the controller's serial lines. Cable header (2x4, 2.54 mm): cooler and thermistor, to J13 on the chip board |
+| Headers | SWD (5-pin, 1.27 mm): external debug probe. UART (3-pin, 2.54 mm): the controller's serial lines. Cable header (2x5, 2.54 mm): cooler, thermistor and the cooler-limit link, to J13 on the chip board. NET WRITE (2-pin): fit a jumper to let network clients set values. LINE CARD (2x4): 12 V, a two-wire bus and two signals for the data-path card. RADIO (6-pin, not fitted) |
 | Carrier temperature | 25 °C target, ±0.1 K window, fault at about 45 °C |
-| Cooler | up to 1.5 A |
-| Firmware | `firmware/picdemo01-controller.hex`; flash with `probe-rs download --chip STM32G431CBTx --binary-format hex firmware/picdemo01-controller.hex` |
+| Network | Ethernet, 10/100 Mbit/s, on a plug-in module at the west edge (jack outwards, as marked); address from DHCP or link-local, TCP port 5025, one client |
+| Cooler | up to 1.5 A with the chip board on the five-wire cooler cable; 0.4 A with a four-wire cable, no cable or the stand-in front end |
+| Firmware | `firmware/picdemo01-controller.hex`; flash with `probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo01-controller.hex` |
 
 Not given yet, because nothing has been measured: power consumption, warm-up time, optical output power,
 wavelength. `results/summary.md` holds the simulated values.
@@ -124,8 +126,11 @@ See the file's header for its use as a library.
 
 ## Network port
 
-Planned for controller rev B (Ethernet, TCP port 5025, one client). The firmware logic for it is in place and
-tested, and the digital twin offers the same port today, so scripts can be written before the board exists:
+Controller rev B has an Ethernet port: TCP port 5025, one client at a time, the same commands. The board asks
+the network for an address (DHCP) under the name `picdemo01`. On a cable straight to a PC, where nobody
+answers, it gives itself a link-local address (169.254.x.y) after 10 s, as the PC does. `ip` on a serial port
+shows the address. The digital
+twin offers the same port, so scripts can be written before the board exists:
 
 ```
 python twin.py --serve                            # the firmware and the board models, in real time, on localhost:5025

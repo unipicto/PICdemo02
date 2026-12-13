@@ -1,9 +1,9 @@
-//! PICdemo01 controller firmware for the board's STM32G431CBT6.
+//! PICdemo01 controller firmware for the board's STM32G474CET6 (controller rev B).
 //!
 //! Everything that decides what may switch on lives in `picdemo01-control` and is tested on a PC.
 //! This file only moves numbers: thermistor and supply readings in, converter codes and enable pins out,
 //! and text commands from two serial ports (the board's own USB port and the debug probe's serial
-//! port) to the controller. Pin names follow `controller/circuit.py`.
+//! port) and from one network client to the controller. Pin names follow `controller/circuit.py`.
 #![no_std]
 #![no_main]
 
@@ -14,7 +14,7 @@ use embassy_executor::Spawner;
 use embassy_futures::join::join3;
 use embassy_stm32::adc::{Adc, AdcConfig, SampleTime};
 use embassy_stm32::dac::{DacChannel, Value};
-use embassy_stm32::gpio::{Level, Output, Speed};
+use embassy_stm32::gpio::{Input, Level, Output, Pull, Speed};
 use embassy_stm32::spi::{self, Spi};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::usart::{self, BufferedUart};
@@ -30,14 +30,20 @@ use picdemo01_control as ctl;
 bind_interrupts!(struct Irqs {
     USB_LP => usb::InterruptHandler<peripherals::USB>;
     USART1 => usart::BufferedInterruptHandler<peripherals::USART1>;
+    DMA1_CHANNEL1 => embassy_stm32::dma::InterruptHandler<peripherals::DMA1_CH1>;
+    DMA1_CHANNEL2 => embassy_stm32::dma::InterruptHandler<peripherals::DMA1_CH2>;
+    EXTI9_5 => embassy_stm32::exti::InterruptHandler<embassy_stm32::interrupt::typelevel::EXTI9_5>;
 });
 
 const TICK_MS: u32 = 10;
+const NET_PORT: u16 = 5025;
 
 static CONTROLLER: Mutex<CriticalSectionRawMutex, RefCell<ctl::Controller>> = Mutex::new(RefCell::new(ctl::Controller::new(ctl::BOARD)));
 static HOST_SPOKE: AtomicBool = AtomicBool::new(false);
 /// Latest read-out converter codes, in input order, and the cooler driver's ITEC pin in volts.
 static READINGS: Mutex<CriticalSectionRawMutex, RefCell<([u16; 8], f32)>> = Mutex::new(RefCell::new(([0; 8], 1.5)));
+/// The network port's address once it has one.
+static ADDRESS: Mutex<CriticalSectionRawMutex, RefCell<Option<[u8; 4]>>> = Mutex::new(RefCell::new(None));
 
 /// The reply to one line, ending in CR LF.
 struct Reply {
@@ -59,6 +65,11 @@ fn answer(line: &[u8], source: ctl::Source, out: &mut Reply) {
     use core::fmt::Write as _;
     out.len = 0;
     let _ = match core::str::from_utf8(line).ok().and_then(ctl::parse) {
+        // Answered here: the address belongs to this board, not to the controller logic.
+        None if line == b"ip" => match ADDRESS.lock(|a| *a.borrow()) {
+            Some([a, b, c, d]) => write!(out, "{a}.{b}.{c}.{d} port {NET_PORT}"),
+            None => out.write_str("no address yet: no module or no cable"),
+        },
         Some(cmd) => {
             HOST_SPOKE.store(true, Ordering::Relaxed);
             let read = cmd == ctl::Command::Read;
@@ -159,6 +170,10 @@ async fn main(_spawner: Spawner) {
 
     let ntc_channel = ctl::READ.iter().position(|n| *n == "NTC").unwrap();
     let mut itec = p.PA0;
+    let mut tec_lim = p.PF0;
+    let net_write = Input::new(p.PC13, Pull::Up); // jumper fitted: low
+    // Line card and radio header: held off; nothing drives them yet.
+    let _held_off = (Output::new(p.PA8, Level::Low, Speed::Low), Output::new(p.PC14, Level::Low, Speed::Low));
 
     let control = async {
         let mut ticker = Ticker::every(Duration::from_millis(TICK_MS as u64));
@@ -183,10 +198,13 @@ async fn main(_spawner: Spawner) {
                 ntc: codes[ntc_channel],
                 supply_mv: (raw * 3300 * 11 / 4095) as u16, // 100 k over 10 k
                 host_spoke: HOST_SPOKE.swap(false, Ordering::Relaxed),
-                net_write: false, // this board revision has no network port
+                net_write: net_write.is_low(),
             };
+            // The cooler limit the hardware is strapped to picks the settings; the controller takes them only while off.
+            let limit_mv = adc.blocking_read(&mut tec_lim, SampleTime::CYCLES247_5) as u32 * 3300 / 4095;
             let (out, state) = CONTROLLER.lock(|c| {
                 let mut c = c.borrow_mut();
+                c.configure(ctl::profile(limit_mv as u16));
                 (*c.tick(&inputs, TICK_MS), c.state())
             });
             // Set values before enables, so that nothing switches on with a stale value behind it.
@@ -260,5 +278,72 @@ async fn main(_spawner: Spawner) {
         }
     };
 
-    join3(control, probe_serial, embassy_futures::join::join(usb.run(), usb_serial)).await;
+    // The network port: a plug-in Ethernet module on its own bus. One client at a time, the same commands; what
+    // it may do is decided in the controller (read-only without the NET WRITE jumper). Without the module this
+    // part ends at once and the rest runs on.
+    let mut eth_config = spi::Config::default();
+    eth_config.frequency = Hertz(10_000_000);
+    let eth_spi = Spi::new(p.SPI3, p.PB3, p.PB5, p.PB4, p.DMA1_CH1, p.DMA1_CH2, Irqs, eth_config);
+    let eth_cs = Output::new(p.PF1, Level::High, Speed::VeryHigh);
+    let eth_int = embassy_stm32::exti::ExtiInput::new(p.PB6, p.EXTI6, Pull::Up, Irqs);
+    let eth_reset = Output::new(p.PC15, Level::Low, Speed::Low);
+    // The module has no address of its own: a locally administered one from this chip's serial number.
+    let uid = embassy_stm32::uid::uid();
+    let mac = [0x02, uid[0] ^ uid[6], uid[1] ^ uid[7], uid[2] ^ uid[8] ^ uid[5], uid[3] ^ uid[9] ^ uid[10], uid[4] ^ uid[11]];
+    let mut eth_state = embassy_net_wiznet::State::<2, 2>::new();
+    let mut resources = embassy_net::StackResources::<3>::new();
+    let network = async {
+        let Ok(eth_bus) = embedded_hal_bus::spi::ExclusiveDevice::new(eth_spi, eth_cs, embassy_time::Delay);
+        let Ok((device, eth_runner)) = embassy_net_wiznet::new::<2, 2, embassy_net_wiznet::chip::W5500, _, _, _>(mac, &mut eth_state, eth_bus, eth_int, eth_reset).await else {
+            return;
+        };
+        let mut dhcp = embassy_net::DhcpConfig::default();
+        dhcp.hostname = "picdemo01".try_into().ok();
+        let seed = u64::from_le_bytes([uid[0], uid[1], uid[2], uid[3], uid[4], uid[5], uid[6], uid[7]]);
+        let (stack, mut net_runner) = embassy_net::new(device, embassy_net::Config::dhcpv4(dhcp), &mut resources, seed);
+        let serve = async {
+            let (mut rx, mut tx) = ([0u8; 256], [0u8; 512]);
+            let (mut buf, mut reply) = ([0u8; 64], Reply { buf: [0; 256], len: 0 });
+            loop {
+                let mut socket = embassy_net::tcp::TcpSocket::new(stack, &mut rx, &mut tx);
+                socket.set_keep_alive(Some(Duration::from_secs(5)));
+                socket.set_timeout(Some(Duration::from_secs(15))); // a client that vanished frees the port for the next one
+                if socket.accept(NET_PORT).await.is_err() {
+                    continue;
+                }
+                let mut lines = Lines::new(ctl::Source::Network); // a new client never inherits half a line
+                while let Ok(n) = socket.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    for &b in &buf[..n] {
+                        if lines.push(b, &mut reply) {
+                            let _ = socket.write_all(&reply.buf[..reply.len]).await;
+                        }
+                    }
+                }
+            }
+        };
+        let address = async {
+            let mut waited = 0u8;
+            loop {
+                let got = stack.config_v4().map(|c| c.address.address().octets());
+                ADDRESS.lock(|a| *a.borrow_mut() = got);
+                // Cable in but no DHCP server for 10 s (a cable straight to a PC): take a link-local address, as the PC does.
+                // shortcut: no conflict probe and no return to DHCP until restart; add both before use on a shared network.
+                waited = if got.is_none() && stack.is_link_up() { waited.saturating_add(1) } else { 0 };
+                if waited == 10 {
+                    stack.set_config_v4(embassy_net::ConfigV4::Static(embassy_net::StaticConfigV4 {
+                        address: embassy_net::Ipv4Cidr::new(embassy_net::Ipv4Address::new(169, 254, 1 + mac[4] % 254, mac[5]), 16),
+                        gateway: None,
+                        dns_servers: Default::default(),
+                    }));
+                }
+                embassy_time::Timer::after_secs(1).await;
+            }
+        };
+        embassy_futures::join::join4(eth_runner.run(), net_runner.run(), serve, address).await;
+    };
+
+    join3(control, probe_serial, join3(usb.run(), usb_serial, network)).await;
 }

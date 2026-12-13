@@ -27,7 +27,12 @@ if stage == "all":
     assert JAR, "Freerouting not found: set FREEROUTING_JAR"
     for s in ("export", "route", "import", "finish"):
         if s == "route":
-            subprocess.run([JAVA, "-jar", JAR, "-de", DSN, "-do", SES, "-mp", "100", "-l", "en"], check=True, stdout=open(os.path.join(HERE, "autoroute.log"), "w"), stderr=subprocess.STDOUT)
+            # The router saves its options in a profile under APPDATA and reads them back on the next run: give it a
+            # folder of its own, so a run depends on this line alone. Neck at a fine-pitch pin: the board's minimum
+            # width, not the router's 75 % of it. Wide nets stay wide up to that neck. No usage statistics sent.
+            subprocess.run([JAVA, "-jar", JAR, "-de", DSN, "-do", SES, "-mp", "100", "-l", "en", "--router.neck_width_um=150", "--router.autorouter.start_necked=false",
+                            "--usage_and_diagnostic_data.disable_analytics=true", "--profile.allow_telemetry=false"],
+                           env=dict(os.environ, APPDATA=os.path.join(DL, "profile")), check=True, stdout=open(os.path.join(HERE, "autoroute.log"), "w"), stderr=subprocess.STDOUT)
         else:
             subprocess.run([sys.executable, __file__, s], check=True)
     subprocess.run([sys.executable, os.path.join(HERE, "relay.py")], check=True)       # re-lay and pour the thin supply stretches
@@ -168,6 +173,9 @@ elif stage == "finish":
         for i in range(1, n):
             c = pcbnew.PCB_TRACK(board); c.SetStart(pts[i]); c.SetEnd(pts[i + 1]); c.SetWidth(t.GetWidth()); c.SetLayer(t.GetLayer()); c.SetNetCode(t.GetNetCode()); board.Add(c)
     tracks = [t for t in board.GetTracks() if t.Type() == pcbnew.PCB_TRACE_T]
+    thin = board.GetDesignSettings().m_TrackMinWidth
+    necked = [mm(t.GetLength()) for t in tracks if t.GetWidth() < thin]      # the router leaves fine-pitch pins on a thinner track
+    print("below the minimum width as routed: %d pieces, longest %.1f mm; brought up to the minimum, the rule check judges the result" % (len(necked), max(necked, default=0)))
     # The router leaves a whole connection thin when one end is a fine-pitch pin. Widen every thin segment of the
     # supply nets as far as KiCad's own rule check allows: start at the class width, step down where it collides.
     STEPS = (0.8, 0.5, 0.4, 0.3, 0.25, 0.2, 0.15)
@@ -181,7 +189,7 @@ elif stage == "finish":
             by_id[u].SetWidth(max(start[u], pcbnew.FromMM(STEPS[i])))
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
         pcbnew.SaveBoard(PCB, board)
-        subprocess.run([os.path.join(os.path.dirname(sys.executable), "kicad-cli"), "pcb", "drc", "--severity-all", "--format", "json", "-o", report, PCB], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([os.path.join(os.path.dirname(sys.executable), "kicad-cli"), "pcb", "drc", "--severity-all", "--all-track-errors", "--format", "json", "-o", report, PCB], check=True, stdout=subprocess.DEVNULL)   # every collision of a track at once: with the first one only, a track between three obstacles needs 18 rounds
         hit = {i["uuid"] for v in json.load(open(report))["violations"] if v["type"] != "track_dangling" for i in v["items"]} & {u for u, i in level.items() if i < len(STEPS) - 1}
         if not hit:
             break
@@ -197,13 +205,11 @@ elif stage == "finish":
     for name, (thin, wide, longest) in sorted(per.items()):
         print("%-28s below 0.3 mm: %5.1f mm (longest piece %.1f), 0.3 mm and wider: %6.1f mm" % (name, thin, longest, wide))
     vias = [t for t in board.GetTracks() if t.Type() == pcbnew.PCB_VIA_T]
-    thin = board.GetDesignSettings().m_TrackMinWidth
     for v in vias:                                        # the router sometimes puts the wide classes' drill in the small via
         if v.GetWidth(pcbnew.F_Cu) - v.GetDrill() < pcbnew.FromMM(0.2):
             v.SetDrill(pcbnew.FromMM(0.25))
-    for t in tracks:                                      # the router sometimes leaves a piece under 1 mm long below the minimum; the rule check judges the result
+    for t in tracks:
         if t.GetWidth() < thin:
-            assert mm(t.GetLength()) < 1, "a long track below the minimum width"
             t.SetWidth(thin)
     classes = {}
     for t in tracks:

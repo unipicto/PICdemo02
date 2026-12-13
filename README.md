@@ -26,10 +26,10 @@ What is finished and what is not:
 | Part | State |
 |---|---|
 | Chip layout, checks, link simulation | complete (on assumed device values) |
-| Chip board rev B, carrier, bond list | complete, rule check at zero |
+| Chip board rev C, carrier, bond list | complete, rule check at zero |
 | 3D field check of the RF bond path | done for one hop: inside its limits, reflection only just |
 | Controller circuit and schematic | complete, checked against each other |
-| Controller board layout | autorouted, all 892 connections made, rule check at zero, supply paths measured, fabrication files exported; **not reviewed by a person** |
+| Controller board layout (rev B, with a network port) | autorouted, every connection made, rule check at zero, supply paths measured, fabrication files exported; **not reviewed by a person** |
 | Firmware | control logic with tests on a PC; program for the processor built (`firmware/picdemo01-controller.hex`), **never run on a board** |
 | Digital twin | firmware control logic in the loop with board and chip models: start-up, cooling, lasers on, a fault; board-level model values assumed |
 | Bring-up and test procedure | written, never run |

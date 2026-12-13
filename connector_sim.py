@@ -97,6 +97,33 @@ def report(wl=WAVELENGTH):
     return t_chip, r_chip, t_fib, r_fib
 
 
+# --- Standard 12-fibre ribbon ferrule on the fibre side ----------------------
+# Fibre pitch 250 um, guide pins 0.7 mm on a 4.6 mm pitch: supplier listings citing IEC 61754-5 and 61754-7.
+# Body 6.4 x 2.5 mm: recalled, not confirmed against the standard's drawing.
+FERRULE_FIBRES, FERRULE_PIN_PITCH, FERRULE_PIN, FERRULE_BODY = 12, 4600.0, 700.0, (6400.0, 2500.0)
+FACET_INSIDE_EDGE = 350.0   # um, chip facet west of the board's east edge (pcb/assembly.py: 33.65 against 34.0)
+NOTCH_WIDTH = 4600.0        # um, the board's notch (pcb/make_board.py)
+FIRST_FIBRE = 4             # ferrule position (1 = south) of the first chip port; the five ports take 4 to 8
+
+
+def standard_ferrule(t_chip, t_fib):
+    """Fit of a standard ribbon ferrule behind the fibre-side lens plate; returns {port: ferrule position}."""
+    ports = {name + (" %d" % (i + 1) if PORTS.count(name) > 1 else ""): FIRST_FIBRE + i for i, name in enumerate(PORTS)}
+    assert FIRST_FIBRE >= 1 and FIRST_FIBRE + N_PORTS - 1 <= FERRULE_FIBRES, "ports do not fit the ferrule's positions"
+    plate_from_edge = t_chip + GAP - FACET_INSIDE_EDGE          # where the wide fibre-side parts begin, east of the board
+    assert plate_from_edge > 0, "the fibre-side lens plate is wider than the notch and would meet the board"
+    # The ferrule's middle lies between positions 6 and 7; the chip's array is centred on "RX in".
+    centre_offset = (FIRST_FIBRE + PORTS.index("RX in") - (FERRULE_FIBRES + 1) / 2) * PITCH
+    pin_clear = NOTCH_WIDTH / 2 - (FERRULE_PIN_PITCH / 2 + abs(centre_offset) + FERRULE_PIN / 2)
+    print(f"\n=== standard {FERRULE_FIBRES}-fibre ribbon ferrule on the fibre side ===")
+    print("ferrule positions                   " + ", ".join(f"{k}: {v}" for k, v in ports.items()))
+    print(f"ferrule centre from the RX port     {centre_offset:6.0f} um")
+    print(f"lens plate begins east of the board {plate_from_edge:6.0f} um  (plate and ferrule body are {FERRULE_BODY[0] / 1000:.1f} mm wide, the notch {NOTCH_WIDTH / 1000:.1f} mm)")
+    print(f"ferrule face from the chip facet    {t_chip + GAP + t_fib:6.0f} um")
+    print(f"guide pins towards the chip         {'clear the notch by %.0f um' % pin_clear if pin_clear > 0 else 'would meet the notch walls by %.0f um: pins must point away from the chip' % -pin_clear}")
+    return ports
+
+
 # The beam (99 % of its power lies within 1.5 radii) must fit inside one port pitch.
 CLEAR_APERTURE = 3 * W_BEAM
 assert CLEAR_APERTURE < PITCH, "expanded beams of neighbouring ports overlap"
@@ -110,7 +137,8 @@ if __name__ == "__main__":
     import matplotlib.pyplot as plt
 
     for wl in (1.31, WAVELENGTH):
-        report(wl)
+        t_chip, _, t_fib, _ = report(wl)
+    standard_ferrule(t_chip, t_fib)                 # at the design wavelength
     x = np.linspace(0, 40, 200)
     plt.plot(x, db(overlap(W_BEAM, W_BEAM, offset=x)), label="expanded beam, lens to lens")
     plt.plot(x, db(overlap(W_FIBRE, W_FIBRE, offset=x)), label="bare fibre to fibre")

@@ -3,7 +3,8 @@
 Every requirement, where the design meets it and what shows that it does. Status words:
 **simulated** (a script in this repository shows it, on assumed values), **checked** (a rule check or test
 passes on the design files), **open** (not met or not yet shown), **hardware** (only a measurement on a
-built set can show it; the step in `docs/bringup.md` is named).
+built set can show it; the step in `docs/bringup.md` is named), **planned** (decided for the next
+revision, not yet in the design files).
 
 Optical limits are IEEE 802.3 Clause 52 (10GBASE-ER) values held in `demo_params.py` `LIMITS`, used as a
 familiar reference set; the chip is not a 10GBASE-ER device. Their source column there says which agree
@@ -72,6 +73,26 @@ with secondary sources and which are recalled; none has yet been read from the s
 | U2 | Scriptable measurements | `tools/picdemo.py` | self-test against a fake board passes; not run on a board |
 | U3 | Safety information before first use | `docs/user_guide.md`, `docs/bringup.md` | written; laser not classified |
 | U4 | Every generated file reproducible | `build.sh` | checked locally; CI never run |
+
+## Next revision: network, data path and optical connector
+
+Decided on 2026-12-13 from the checks named in each row. Nothing below is in the board files yet.
+
+| ID | Requirement | Met by | Verified by | Status |
+|---|---|---|---|---|
+| N1 | Commands and readings over Ethernet: the same text commands on a TCP port | Ethernet controller on its own serial bus (pins PB3, PB5, PB4), not the converters' bus | trial build of the board firmware with a network stack and listener: 96.5 kB of 128 kB flash, 12.9 kB of 32 kB static memory (57.4 kB and 3.1 kB today); the same code builds for the 512 kB part of the same family and package | planned; the trial build is not in the repository |
+| N2 | A network client can read but not set, until a jumper on the board is fitted; with it, the host watchdog runs for network sessions | `firmware/src/lib.rs` | tests to be written | planned |
+| N3 | The digital twin offers the same port, so the network side is testable without a board | `twin.py` | - | planned |
+| N4 | Radio: a header for a certified module, not fitted. A 2.4 GHz transmitter lies inside the receiver's 7.5 GHz band | controller rev B | - | planned |
+| D1 | Modulator drive at least 1.5 V single-ended into 50 ohm, which meets every per-lane limit for Vpi from 2.5 to 6 V; 2 V preferred | a driver of the kind made for modulated lasers (single-ended, 50 ohm) | `results/summary.md`, drive swing table: 0.75 V at Vpi 2.5 V, 1.0 V at 4 V, 1.5 V at 6 V | simulated |
+| D2 | Ethernet traffic at 10.3125 GBd through a cage for a pluggable module and a retimer, with no processor in the path; the coaxial jacks stay for instruments | line card (new) | - | planned |
+| D3 | Signal quality without instruments: retimer lock and eye contour. Error ratio: the partner's frame counters or an external detector (the small retimer has a pattern generator but no checker) | line card, `link` command | - | planned |
+| D4 | Cage supply 3.3 V at 1.2 A (copper modules are listed at up to 2.5 W, some higher) | line card | - | planned |
+| D5 | Partner equipment is a second set or a fixed-channel module: a standard 1550 nm module may transmit anywhere from 1530 to 1565 nm and only PD1 is a fast lane | `docs/app_notes.md` | - | planned |
+| O1 | Fibre side of the connector is a standard 12-fibre ribbon ferrule (250 um pitch); the five ports take positions 4 to 8 | `connector_sim.py` `standard_ferrule` | the fibre-side lens plate begins 0.35 mm east of the board edge, so plate and ferrule (wider than the notch) clear the board in plan view; heights not checked; ferrule body size recalled | checked (plan view) |
+| O2 | The ferrule's guide pins point away from the chip: towards it they would meet the notch walls by 0.48 mm | as O1 | as O1 | checked |
+| O3 | Mating force never reaches the cooled carrier: a short ribbon from the ferrule to a bulkhead adaptor on a bracket | chip board rev C | - | planned |
+| O4 | A breakout cable to duplex single-fibre connectors for partner modules | `pcb/bom.csv` | - | planned |
 
 ## Known inconsistencies
 

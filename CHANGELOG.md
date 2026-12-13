@@ -8,6 +8,9 @@ board's copper is at least a minor version.
 
 ### Added
 - `SECURITY.md`: scope, supported versions and private reporting through GitHub.
+- `link_sim.py`: drive swing table in `results/summary.md`; 1.5 V single-ended meets every limit over the assumed Vpi range.
+- `connector_sim.py`: fit check of a standard 12-fibre ribbon ferrule on the fibre side.
+- `docs/requirements.md`: planned rows for a network port, a 10 Gb/s data path and a standard optical connector.
 
 ## [0.1.1] - 2026-12-12
 

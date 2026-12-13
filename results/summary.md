@@ -37,6 +37,53 @@ Bias slope: of the two quadrature points, the one with the wider eye after fibre
 | eo_bw | 48 % |
 | rx_sens | 97 % |
 
+## Drive swing the limits need (sizes a modulator driver)
+
+Single-ended swing at the modulator, all other values nominal, 40 km of fibre. "Met" means extinction,
+launch amplitude, average power, eye mask and link margin all pass.
+
+| Vpi (V) | Smallest swing that meets every limit (V) | Extinction there (dB) | Launch OMA there (dBm) | Link margin there (dB) |
+|---|---|---|---|---|
+| 2.5 | 0.75 | 3.8 | 0.3 | 8.6 |
+| 4 | 1.00 | 3.2 | -0.4 | 7.7 |
+| 6 | 1.50 | 3.2 | -0.4 | 7.7 |
+
+| Vpi (V) | Swing (V) | Extinction (dB) | Launch OMA (dBm) | Average (dBm) | Mask hits | Link margin (dB) | Met |
+|---|---|---|---|---|---|---|---|
+| 2.5 | 0.50 | 2.5 | -1.3 | 1.2 | 0 | 6.5 | no |
+| 2.5 | 0.75 | 3.8 | 0.3 | 1.2 | 0 | 8.6 | yes |
+| 2.5 | 1.00 | 5.2 | 1.5 | 1.2 | 0 | 9.9 | yes |
+| 2.5 | 1.25 | 6.8 | 2.3 | 1.2 | 0 | 10.8 | yes |
+| 2.5 | 1.50 | 8.4 | 2.9 | 1.2 | 0 | 11.5 | yes |
+| 2.5 | 1.75 | 10.3 | 3.3 | 1.2 | 0 | 11.9 | yes |
+| 2.5 | 2.00 | 12.5 | 3.7 | 1.2 | 0 | 12.2 | yes |
+| 2.5 | 2.25 | 14.8 | 3.9 | 1.2 | 0 | 12.4 | yes |
+| 2.5 | 2.50 | 16.7 | 4.0 | 1.2 | 0 | 12.5 | yes |
+| 2.5 | 2.75 | 16.8 | 4.0 | 1.2 | 0 | 12.4 | yes |
+| 2.5 | 3.00 | 15.1 | 3.9 | 1.2 | 0 | 12.3 | yes |
+| 4 | 0.50 | 1.6 | -3.3 | 1.1 | 0 | 3.6 | no |
+| 4 | 0.75 | 2.4 | -1.6 | 1.2 | 0 | 6.1 | no |
+| 4 | 1.00 | 3.2 | -0.4 | 1.2 | 0 | 7.7 | yes |
+| 4 | 1.25 | 4.0 | 0.5 | 1.2 | 0 | 8.8 | yes |
+| 4 | 1.50 | 4.9 | 1.2 | 1.2 | 0 | 9.7 | yes |
+| 4 | 1.75 | 5.8 | 1.8 | 1.2 | 0 | 10.3 | yes |
+| 4 | 2.00 | 6.8 | 2.3 | 1.2 | 0 | 10.8 | yes |
+| 4 | 2.25 | 7.8 | 2.7 | 1.2 | 0 | 11.3 | yes |
+| 4 | 2.50 | 8.9 | 3.0 | 1.2 | 0 | 11.6 | yes |
+| 4 | 2.75 | 10.1 | 3.3 | 1.2 | 0 | 11.9 | yes |
+| 4 | 3.00 | 11.4 | 3.5 | 1.2 | 0 | 12.1 | yes |
+| 6 | 0.50 | 1.0 | -5.1 | 1.1 | 0 | 0.5 | no |
+| 6 | 0.75 | 1.6 | -3.3 | 1.1 | 0 | 3.6 | no |
+| 6 | 1.00 | 2.1 | -2.1 | 1.2 | 0 | 5.5 | no |
+| 6 | 1.25 | 2.6 | -1.2 | 1.2 | 0 | 6.7 | no |
+| 6 | 1.50 | 3.2 | -0.4 | 1.2 | 0 | 7.7 | yes |
+| 6 | 1.75 | 3.7 | 0.2 | 1.2 | 0 | 8.5 | yes |
+| 6 | 2.00 | 4.3 | 0.8 | 1.2 | 0 | 9.1 | yes |
+| 6 | 2.25 | 4.9 | 1.2 | 1.2 | 0 | 9.7 | yes |
+| 6 | 2.50 | 5.5 | 1.6 | 1.2 | 0 | 10.1 | yes |
+| 6 | 2.75 | 6.1 | 2.0 | 1.2 | 0 | 10.5 | yes |
+| 6 | 3.00 | 6.8 | 2.3 | 1.2 | 0 | 10.8 | yes |
+
 ## Parameters
 
 | Name | Nominal | Low | High | Unit | Source |

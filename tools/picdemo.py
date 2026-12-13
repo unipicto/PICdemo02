@@ -2,13 +2,13 @@
 
     python tools/picdemo.py <port> status                        # any command, reply printed
     python tools/picdemo.py <port> li GAIN 0 120 5 [settle_s]    # sweep a current, log every reading -> li_GAIN.csv
-    python tools/picdemo.py <port> hold                          # keeps a network session alive until Ctrl-C, then stops
+    python tools/picdemo.py <port> hold                          # one session: type commands; kept alive between them; Ctrl-C stops
     python tools/picdemo.py --selftest                           # checks the reply parser, no board needed
 
 <port> is a serial port (COM5, /dev/ttyACM0) or the network port as host:5025. Over the network the board only
 reads and stops until its NET jumper is fitted. With it, a client that starts or sets anything must send a
 command at least every 10 s or the board goes to Fault(HostSilent): sweeps and `hold` do that for you; a single
-`start` from the command line does not.
+`start` from the command line does not, and another connection that only reads does not either.
 
 As a library:
     from picdemo import Board
@@ -19,6 +19,7 @@ Needs pyserial. Every sweep ends with `stop`, also on an error or Ctrl-C.
 """
 import csv
 import sys
+import threading
 import time
 
 
@@ -166,10 +167,22 @@ if __name__ == "__main__":
         selftest()
     elif a[1:] == ["hold"]:
         with Board(a[0]) as b:                         # stops on the way out
-            try:
+            # One connection for the whole session: the board takes one network client, and only the connection
+            # that set something keeps its watchdog quiet.
+            lock = threading.Lock()
+
+            def keep():
                 while True:
-                    print(b.status(), flush=True); time.sleep(KEEP_ALIVE)
-            except KeyboardInterrupt:
+                    time.sleep(KEEP_ALIVE)
+                    with lock:
+                        b.status()
+            threading.Thread(target=keep, daemon=True).start()
+            print("commands, one per line (start, set GAIN 50, read, status); an empty line or Ctrl-C stops and ends", flush=True)
+            try:
+                for line in iter(input, ""):
+                    with lock:
+                        print(b.cmd(line), flush=True)
+            except (KeyboardInterrupt, EOFError):
                 pass
     elif len(a) >= 5 and a[1] == "li":
         with Board(a[0]) as b:

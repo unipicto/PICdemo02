@@ -312,6 +312,7 @@ async fn main(_spawner: Spawner) {
                     continue;
                 }
                 let mut lines = Lines::new(ctl::Source::Network); // a new client never inherits half a line
+                CONTROLLER.lock(|c| c.borrow_mut().net_opened()); // nor the right to keep an armed session alive
                 while let Ok(n) = socket.read(&mut buf).await {
                     if n == 0 {
                         break;

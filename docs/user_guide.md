@@ -142,7 +142,11 @@ python tools/picdemo.py localhost:5025 li GAIN 0 120 5
 - **Without the NET jumper** a network client can use `status`, `read` and `stop` only. Anyone on the network
   can watch, and can switch off, but cannot switch a laser on.
 - **With the jumper** every command works. A client that starts or sets anything must then send a command at
-  least every 10 s. If it goes away, the board switches everything off with `Fault(HostSilent)`. Sweeps keep
-  talking by themselves; for manual work run `python tools/picdemo.py <host>:5025 hold` in a second window.
+  least every 10 s, on the same connection. If it goes away, the board switches everything off with
+  `Fault(HostSilent)`; another connection that only reads does not prevent that, one that sets something
+  takes the session over. Sweeps keep talking by themselves. For manual work run
+  `python tools/picdemo.py <host>:5025 hold`: it keeps one connection open, takes your commands line by
+  line and keeps the session alive between them. The board serves one network client at a time, so while
+  `hold` runs, no other network program gets through; the serial ports still do.
 - The serial ports keep working as before and are never restricted. A `stop` from any port ends a network session.
 - There is no password and no encryption. Use the port on a bench network only; see `SECURITY.md`.

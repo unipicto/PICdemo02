@@ -18,7 +18,10 @@ fn main() {
             "net" => Some(Source::Network),
             _ => None,
         };
-        if let Some(args) = line.strip_prefix("readings ") {
+        if line == "opened" {
+            c.net_opened();
+            writeln!(out, "reply ok").unwrap();
+        } else if let Some(args) = line.strip_prefix("readings ") {
             let mut words = args.split_whitespace();
             spoke = true;
             c.reply(Command::Read, source(words.next().unwrap()).unwrap());

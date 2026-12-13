@@ -173,6 +173,7 @@ pub struct Controller {
     net_write: bool,
     /// A network client started or set something: it has to keep talking.
     net_armed: bool,
+    net_fed: bool,
     net_silent_ms: u32,
     state: State,
     target: [u16; 16],
@@ -195,7 +196,7 @@ fn code(ch: &Channel, value: f32) -> Result<u16, Refused> {
 
 impl Controller {
     pub const fn new(cfg: Config) -> Self {
-        Controller { cfg, ready: true, net_write: false, net_armed: false, net_silent_ms: 0, state: State::Off, target: [0; 16], out: Outputs::OFF, held_ms: 0, silent_ms: 0, integral: 0 }
+        Controller { cfg, ready: true, net_write: false, net_armed: false, net_fed: false, net_silent_ms: 0, state: State::Off, target: [0; 16], out: Outputs::OFF, held_ms: 0, silent_ms: 0, integral: 0 }
     }
 
     pub fn state(&self) -> State {
@@ -264,14 +265,24 @@ impl Controller {
         }
     }
 
+    /// A new network connection. Until it sets something itself, its commands do not keep an armed session alive:
+    /// a client that only watches must not hold the outputs on after the one that set them has gone.
+    pub fn net_opened(&mut self) {
+        self.net_fed = false;
+    }
+
     /// Carries out a command and gives its one-line reply (`read` is answered by the caller, which has the readings).
     pub fn reply(&mut self, cmd: Command, source: Source) -> &'static str {
         let network = source == Source::Network;
         if network {
-            if !self.net_write && matches!(cmd, Command::Start | Command::Clear | Command::Set(..)) {
+            let sets = matches!(cmd, Command::Start | Command::Clear | Command::Set(..));
+            if !self.net_write && sets {
                 return "refused: the network port is read-only without the NET jumper";
             }
-            self.net_silent_ms = 0;
+            self.net_fed |= sets;
+            if self.net_fed {
+                self.net_silent_ms = 0;
+            }
         }
         match cmd {
             Command::Start if !self.ready => return "refused: cooler limit not recognised",
@@ -449,6 +460,26 @@ mod tests {
         }
         assert_eq!(c.state(), State::Fault(Fault::HostSilent));
         assert_eq!(*c.outputs(), Outputs::OFF);
+    }
+
+    #[test]
+    fn a_later_connection_keeps_the_session_alive_only_once_it_sets_something() {
+        for takes_over in [false, true] {
+            let mut c = Controller::new(CFG);
+            c.tick(&JUMPER, 10);
+            c.reply(Command::Start, Source::Network);
+            c.net_opened(); // the client that started has gone; another connects and polls
+            if takes_over {
+                c.reply(Command::Set("GAIN", 10.0), Source::Network);
+            }
+            for k in 0..1_002 {
+                c.tick(&JUMPER, 10);
+                if k % 100 == 0 {
+                    c.reply(Command::Status, Source::Network);
+                }
+            }
+            assert_eq!(c.state() == State::Fault(Fault::HostSilent), !takes_over);
+        }
     }
 
     #[test]

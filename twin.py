@@ -133,6 +133,7 @@ def serve(port, jumper):
             ready, _, _ = select.select([client or server], [], [], max(0.0, t0 + k * DT - time.monotonic()))
             if ready and client is None:
                 client, pending = server.accept()[0], b""                    # one client at a time, like the board
+                bench.ask("opened")
             elif ready:
                 try:
                     data = client.recv(4096)

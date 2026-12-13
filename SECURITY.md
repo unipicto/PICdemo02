@@ -10,7 +10,9 @@ Its security surface is small, but reports are welcome.
   its limit or defeat the fault shut-off.
 - The network port (controller rev B, and the digital twin's copy of it): it
   has no password and no encryption by design, and is meant for a bench network. In scope is anything that lets
-  a network client start or set outputs without the NET jumper, or keep them on after it has gone silent.
+  a network client start or set outputs without the NET jumper, or keep them on after the connection that set
+  them has gone silent. Known and not in scope: with the jumper fitted, any client on the network can take
+  control, and one client can occupy the single connection.
 - The PC tool `tools/picdemo.py`.
 - The CI workflow (`.github/workflows/`).
 

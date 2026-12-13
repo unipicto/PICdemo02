@@ -222,7 +222,7 @@ absorber pins (TERM, TERMb) to ground, both as the circuit intends. Heights are 
 
 ## Firmware (`firmware/`)
 
-`cargo test` runs 13 tests on a PC: everything off after reset and until `start`; the cooler is enabled
+`cargo test` runs 18 tests on a PC: everything off after reset and until `start`; the cooler is enabled
 at zero current, then regulates; no laser current before the temperature has held for the settle time;
 the rails come on one step before any current; currents ramp at a bounded rate; values beyond full scale
 or of the wrong sign are refused; every fault switches everything off, latches, and erases the set

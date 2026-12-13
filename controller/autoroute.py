@@ -27,9 +27,10 @@ if stage == "all":
     assert JAR, "Freerouting not found: set FREEROUTING_JAR"
     for s in ("export", "route", "import", "finish"):
         if s == "route":
-            # The router saves its options in a profile under APPDATA and reads them back on the next run: give it a
-            # folder of its own, so a run depends on this line alone. Neck at a fine-pitch pin: the board's minimum
+            # The router saves its options in a profile under APPDATA (Windows) and reads them back on the next run:
+            # give it a folder of its own, so a run depends on this line alone. Neck at a fine-pitch pin: the board's minimum
             # width, not the router's 75 % of it. Wide nets stay wide up to that neck. No usage statistics sent.
+            os.makedirs(os.path.join(DL, "profile"), exist_ok=True)
             subprocess.run([JAVA, "-jar", JAR, "-de", DSN, "-do", SES, "-mp", "100", "-l", "en", "--router.neck_width_um=150", "--router.autorouter.start_necked=false",
                             "--usage_and_diagnostic_data.disable_analytics=true", "--profile.allow_telemetry=false"],
                            env=dict(os.environ, APPDATA=os.path.join(DL, "profile")), check=True, stdout=open(os.path.join(HERE, "autoroute.log"), "w"), stderr=subprocess.STDOUT)

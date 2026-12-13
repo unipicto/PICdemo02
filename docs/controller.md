@@ -120,12 +120,19 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
   neighbouring pin (four rev B runs in a row, one to four places each). `autoroute.py` now sets the
   router's neck width to 0.15 mm; the boards routed since pass the rule check at the plain gap.
 - The router stores its options in a profile and reads them back on the next run. `autoroute.py` gives it
-  a profile folder of its own (`_dl/freerouting/profile`), so a run depends on the script alone, and
-  switches its usage statistics off.
-- The router is told to keep a wide net wide up to the neck at the pin (`start_necked` off). Before, it
-  laid the whole 5 V trunk to the cooler driver, about 80 mm, at pin width through bundles of signal
-  tracks, where nothing can widen it: eight rev B runs in a row failed the width check there. The first
-  run with the setting passed; one run is not a statistic.
+  a profile folder of its own (`_dl/freerouting/profile`; this redirection works on Windows only), so a
+  run depends on the script alone, and switches its usage statistics off.
+- Known flaws of the silkscreen, to fix at the next routing run: the first letters of "BOOTSEL" and
+  "PROBE RESET" lie under the button bodies; the Ethernet module has no outline, only the two socket
+  strips and the "<JACK ETHERNET" mark, and no 3D body, so neither the pictures nor the clash check show
+  it; the RADIO header is drawn fitted and listed in the placement file although the parts list says not
+  fitted.
+- Eight rev B runs in a row failed the width check on the 5 V feed to the cooler driver: the router had
+  laid that whole trunk at pin width through bundles of signal tracks, where nothing can widen it. Then
+  three things changed together: the router is told to route a wide net wide first and neck it only on a
+  retry (`start_necked` off), it got its own profile, and `relay.py` treats everything under 0.5 mm as
+  thin (before: under 0.3 mm). The first run after that passed. Which change did it is not established,
+  and one run is not a statistic.
 - The widening step asks KiCad's rule check for every collision of a track at once. With the default
   (first collision only) it ran out of rounds on two of three rev B runs.
 - The cooler driver's block is pinned beside its cable header (`PINNED` in `make_board.py`): short cooler

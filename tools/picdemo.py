@@ -2,7 +2,13 @@
 
     python tools/picdemo.py <port> status                        # any command, reply printed
     python tools/picdemo.py <port> li GAIN 0 120 5 [settle_s]    # sweep a current, log every reading -> li_GAIN.csv
+    python tools/picdemo.py <port> hold                          # keeps a network session alive until Ctrl-C, then stops
     python tools/picdemo.py --selftest                           # checks the reply parser, no board needed
+
+<port> is a serial port (COM5, /dev/ttyACM0) or the network port as host:5025. Over the network the board only
+reads and stops until its NET jumper is fitted. With it, a client that starts or sets anything must send a
+command at least every 10 s or the board goes to Fault(HostSilent): sweeps and `hold` do that for you; a single
+`start` from the command line does not.
 
 As a library:
     from picdemo import Board
@@ -29,7 +35,7 @@ class Board:
     def __init__(self, port, timeout=2.0, stop_on_exit=True, link=None):
         if link is None:
             import serial                            # only needed with a board
-            link = serial.Serial(port, 115200, timeout=timeout)
+            link = serial.serial_for_url("socket://" + port if ":" in port and "://" not in port else port, baudrate=115200, timeout=timeout)
             link.reset_input_buffer()
         self.s, self.stop_on_exit = link, stop_on_exit
 
@@ -68,6 +74,9 @@ class Board:
             time.sleep(0.5)
 
 
+KEEP_ALIVE = 3.0     # s between commands at most; the board's network watchdog is 10 s
+
+
 def li(board, channel, lo, hi, step, settle=0.5, path=None):
     """Steps one current, records all readings at each step; returns the rows and writes a CSV."""
     rows, n = [], int(round((hi - lo) / step))
@@ -76,7 +85,10 @@ def li(board, channel, lo, hi, step, settle=0.5, path=None):
     for k in range(n + 1):
         value = lo + k * step
         board.cmd("set %s %g" % (channel, value))
-        time.sleep(settle + abs(step) / 150)         # the board ramps at about full scale per second
+        wait = settle + abs(step) / 150              # the board ramps at about full scale per second
+        while wait > KEEP_ALIVE:                     # a long settle must not look like a client that went away
+            time.sleep(KEEP_ALIVE); board.status(); wait -= KEEP_ALIVE
+        time.sleep(wait)
         st = board.status()
         if st != "Running":
             raise RuntimeError("stopped at %s = %g: %s" % (channel, value, st))
@@ -130,13 +142,35 @@ def selftest():
         pass
     else:
         raise AssertionError("'?' must raise")
-    print("OK: reply parser, sweep against a fake board, stop at the end")
+    try:
+        import serial  # noqa: F401
+    except ImportError:
+        print("OK: reply parser, sweep against a fake board, stop at the end (pyserial missing: network link not checked)")
+        return
+    import socket, threading
+    server, far = socket.create_server(("127.0.0.1", 0)), FakeLink()
+    def board_side():                                # the fake board behind a TCP port, one line at a time
+        conn = server.accept()[0]
+        for line in conn.makefile("rb"):
+            far.write(line); conn.sendall(far.readline())
+    threading.Thread(target=board_side, daemon=True).start()
+    with Board("127.0.0.1:%d" % server.getsockname()[1]) as b:
+        assert b.status() == "Off" and b.cmd("start") == "ok" and b.read()["NTC"] == 1.25
+    assert far.sent == ["status", "start", "read", "stop"], far.sent
+    print("OK: reply parser, sweep against a fake board, stop at the end, the same over a network link")
 
 
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a == ["--selftest"]:
         selftest()
+    elif a[1:] == ["hold"]:
+        with Board(a[0]) as b:                         # stops on the way out
+            try:
+                while True:
+                    print(b.status(), flush=True); time.sleep(KEEP_ALIVE)
+            except KeyboardInterrupt:
+                pass
     elif len(a) >= 5 and a[1] == "li":
         with Board(a[0]) as b:
             li(b, a[2], float(a[3]), float(a[4]), float(a[5]) if len(a) > 5 else 5.0, float(a[6]) if len(a) > 6 else 0.5)

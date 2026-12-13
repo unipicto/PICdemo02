@@ -87,6 +87,8 @@ if __name__ == "__main__":
     per_k = ntc_code(T_SET) - ntc_code(T_SET + 1)
     print("set point %.0f C, too hot at 55 C           codes %d, %d   (%d codes per kelvin)" % (T_SET, ntc_code(T_SET), ntc_code(55.0), per_k))
     assert per_k >= 15 and ntc_code(55.0) < ntc_code(T_SET)
+    firmware = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "firmware", "src", "lib.rs"), encoding="utf-8").read()
+    assert all("%d_%03d" % divmod(ntc_code(t), 1000) in firmware for t in (T_SET, 55.0)), "firmware STANDIN codes differ from this file"
 
     idle = ea_bias(DAC_FULL_SCALE, VBE[0])                           # laser off: nothing loads the follower
     work = ea_bias(DAC_FULL_SCALE, VBE[1], EA_CURRENT_MAX + -EA_BIAS[0] / TERMINATION * 1000)

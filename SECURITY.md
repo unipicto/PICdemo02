@@ -8,6 +8,9 @@ Its security surface is small, but reports are welcome.
 - The controller firmware (`firmware/`), in particular the command parser on the USB and
   serial ports, and anything that could drive a laser, amplifier or cooler current beyond
   its limit or defeat the fault shut-off.
+- The network port (planned for controller rev B; its firmware logic and the digital twin's port exist now): it
+  has no password and no encryption by design, and is meant for a bench network. In scope is anything that lets
+  a network client start or set outputs without the NET jumper, or keep them on after it has gone silent.
 - The PC tool `tools/picdemo.py`.
 - The CI workflow (`.github/workflows/`).
 

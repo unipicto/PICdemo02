@@ -55,18 +55,20 @@ impl core::fmt::Write for Reply {
 }
 
 /// One command line in, its reply out.
-fn answer(line: &[u8], out: &mut Reply) {
+fn answer(line: &[u8], source: ctl::Source, out: &mut Reply) {
     use core::fmt::Write as _;
     out.len = 0;
     let _ = match core::str::from_utf8(line).ok().and_then(ctl::parse) {
-        Some(ctl::Command::Read) => {
-            HOST_SPOKE.store(true, Ordering::Relaxed);
-            let (codes, itec) = READINGS.lock(|r| *r.borrow());
-            ctl::write_readings(out, &codes, itec)
-        }
         Some(cmd) => {
             HOST_SPOKE.store(true, Ordering::Relaxed);
-            out.write_str(CONTROLLER.lock(|c| c.borrow_mut().reply(cmd)))
+            let read = cmd == ctl::Command::Read;
+            match CONTROLLER.lock(|c| c.borrow_mut().reply(cmd, source)) {
+                "ok" if read => {
+                    let (codes, itec) = READINGS.lock(|r| *r.borrow());
+                    ctl::write_readings(out, &codes, itec)
+                }
+                reply => out.write_str(reply),
+            }
         }
         None => out.write_str("?"),
     };
@@ -76,14 +78,15 @@ fn answer(line: &[u8], out: &mut Reply) {
 
 /// Collects bytes into lines; a line longer than the buffer is answered with "?".
 struct Lines {
+    source: ctl::Source,
     buf: [u8; 64],
     len: usize,
     long: bool,
 }
 
 impl Lines {
-    const fn new() -> Self {
-        Lines { buf: [0; 64], len: 0, long: false }
+    const fn new(source: ctl::Source) -> Self {
+        Lines { source, buf: [0; 64], len: 0, long: false }
     }
     /// True when `b` ended a line and `out` holds its reply.
     fn push(&mut self, b: u8, out: &mut Reply) -> bool {
@@ -99,8 +102,8 @@ impl Lines {
         let done = self.len > 0 || self.long;
         match (self.len, self.long) {
             (0, false) => {}
-            (_, true) => answer(b"\xff", out), // not text: answered with "?"
-            (n, false) => answer(&self.buf[..n], out),
+            (_, true) => answer(b"\xff", self.source, out), // not text: answered with "?"
+            (n, false) => answer(&self.buf[..n], self.source, out),
         }
         (self.len, self.long) = (0, false);
         done
@@ -180,6 +183,7 @@ async fn main(_spawner: Spawner) {
                 ntc: codes[ntc_channel],
                 supply_mv: (raw * 3300 * 11 / 4095) as u16, // 100 k over 10 k
                 host_spoke: HOST_SPOKE.swap(false, Ordering::Relaxed),
+                net_write: false, // this board revision has no network port
             };
             let (out, state) = CONTROLLER.lock(|c| {
                 let mut c = c.borrow_mut();
@@ -207,7 +211,7 @@ async fn main(_spawner: Spawner) {
     let (mut tx_buf, mut rx_buf) = ([0u8; 128], [0u8; 64]);
     let mut uart = BufferedUart::new(p.USART1, p.PA10, p.PA9, &mut tx_buf, &mut rx_buf, Irqs, uart_config).unwrap();
     let probe_serial = async {
-        let (mut lines, mut buf, mut reply) = (Lines::new(), [0u8; 32], Reply { buf: [0; 256], len: 0 });
+        let (mut lines, mut buf, mut reply) = (Lines::new(ctl::Source::Local), [0u8; 32], Reply { buf: [0; 256], len: 0 });
         loop {
             let Ok(n) = uart.read(&mut buf).await else { continue };
             for &b in &buf[..n] {
@@ -238,7 +242,7 @@ async fn main(_spawner: Spawner) {
     let mut class = CdcAcmClass::new(&mut builder, &mut state, 64);
     let mut usb = builder.build();
     let usb_serial = async {
-        let (mut lines, mut buf, mut reply) = (Lines::new(), [0u8; 64], Reply { buf: [0; 256], len: 0 });
+        let (mut lines, mut buf, mut reply) = (Lines::new(ctl::Source::Local), [0u8; 64], Reply { buf: [0; 256], len: 0 });
         loop {
             class.wait_connection().await;
             while let Ok(n) = class.read_packet(&mut buf).await {

@@ -7,6 +7,9 @@
 //! Order: reset -> everything off -> `start` -> cooler on at zero current -> temperature held inside
 //! the window for `settle_ms` -> quiet rails on -> currents ramp to their set values.
 //! Any fault: all converter outputs to zero, quiet rails off, cooler off, until `clear`.
+//!
+//! Commands from the network port may only read and stop until a jumper on the board is fitted. With it, a
+//! network client that starts or sets anything must keep talking, or everything goes off.
 #![cfg_attr(not(test), no_std)]
 
 pub struct Channel {
@@ -44,7 +47,8 @@ pub enum Fault {
     TooHot,
     /// 12 V input outside 10.8 to 13.2 V.
     Supply,
-    /// No command from the host for longer than `watchdog_ms`.
+    /// No command from the host for longer than `watchdog_ms`, or none from the network client that started
+    /// or set something for longer than `net_watchdog_ms`.
     HostSilent,
 }
 
@@ -55,6 +59,13 @@ pub enum State {
     Cooling,
     Running,
     Fault(Fault),
+}
+
+/// Where a command line came from: the board's own serial ports, or the network port.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Source {
+    Local,
+    Network,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,6 +95,8 @@ pub struct Inputs {
     pub supply_mv: u16,
     /// A valid command arrived since the last tick.
     pub host_spoke: bool,
+    /// The network-write jumper is fitted: network clients may start, set and clear.
+    pub net_write: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -101,6 +114,8 @@ pub struct Config {
     pub slew_per_ms: u16,
     /// 0 switches the host watchdog off.
     pub watchdog_ms: u32,
+    /// A network client that has started or set anything must send a command at least this often.
+    pub net_watchdog_ms: u32,
     /// Cooler loop: set-point counts per code of error, and per code-second, both times 1/256.
     pub kp_256: i32,
     pub ki_256: i32,
@@ -123,12 +138,42 @@ pub const BOARD: Config = Config {
     settle_ms: 2_000,
     slew_per_ms: 65, // full scale in about 1 s
     watchdog_ms: 0,  // off: a host that wants it must be in the loop all the time
+    net_watchdog_ms: 10_000,
     kp_256: 512,     // cooler loop gains: not tuned on hardware
     ki_256: 256,
 };
 
+/// Settings for the stand-in front end (catalogue transmitter and receiver in place of the chip): 12 k in series
+/// with a B 3900 thermistor, so a shorted thermistor reads 1.36 V and an open one 2.5 V. The two temperature codes
+/// are checked against `standin/limits.py`.
+pub const STANDIN: Config = Config {
+    ntc_target: 37_737, // 45 degC, 19 codes per kelvin
+    ntc_window: 6,      // about +/-0.3 K
+    ntc_hot: 37_571,    // 55 degC
+    ntc_short: adc_code(1.40),
+    kp_256: 2048, // four times the chip's, for a quarter of the codes per kelvin: not tuned on hardware
+    ki_256: 1024,
+    ..BOARD
+};
+
+/// The settings that fit the cooler limit the hardware is strapped to, from the limit node in mV: about 750 mV
+/// with a chip board on the cooler cable (1.5 A), about 200 mV without (0.4 A). Any other reading: none.
+pub fn profile(limit_mv: u16) -> Option<Config> {
+    match limit_mv {
+        150..=250 => Some(STANDIN),
+        650..=850 => Some(BOARD),
+        _ => None,
+    }
+}
+
 pub struct Controller {
     pub cfg: Config,
+    /// False while the cooler limit could not be recognised: `start` is refused.
+    ready: bool,
+    net_write: bool,
+    /// A network client started or set something: it has to keep talking.
+    net_armed: bool,
+    net_silent_ms: u32,
     state: State,
     target: [u16; 16],
     out: Outputs,
@@ -150,7 +195,7 @@ fn code(ch: &Channel, value: f32) -> Result<u16, Refused> {
 
 impl Controller {
     pub const fn new(cfg: Config) -> Self {
-        Controller { cfg, state: State::Off, target: [0; 16], out: Outputs::OFF, held_ms: 0, silent_ms: 0, integral: 0 }
+        Controller { cfg, ready: true, net_write: false, net_armed: false, net_silent_ms: 0, state: State::Off, target: [0; 16], out: Outputs::OFF, held_ms: 0, silent_ms: 0, integral: 0 }
     }
 
     pub fn state(&self) -> State {
@@ -168,8 +213,16 @@ impl Controller {
         Ok(())
     }
 
-    pub fn start(&mut self) {
+    /// Take the settings for the hardware found (see [`profile`]). Only while off; with none, `start` is refused.
+    pub fn configure(&mut self, cfg: Option<Config>) {
         if self.state == State::Off {
+            self.ready = cfg.is_some();
+            self.cfg = cfg.unwrap_or(self.cfg);
+        }
+    }
+
+    pub fn start(&mut self) {
+        if self.state == State::Off && self.ready {
             self.state = State::Cooling;
         }
     }
@@ -192,6 +245,7 @@ impl Controller {
 
     fn shut(&mut self) {
         self.out = Outputs::OFF;
+        self.net_armed = false;
         self.held_ms = 0;
         self.integral = 0;
     }
@@ -203,7 +257,7 @@ impl Controller {
             Some(Fault::TooHot)
         } else if inp.supply_mv < 10_800 || inp.supply_mv > 13_200 {
             Some(Fault::Supply)
-        } else if self.cfg.watchdog_ms != 0 && self.silent_ms > self.cfg.watchdog_ms {
+        } else if (self.cfg.watchdog_ms != 0 && self.silent_ms > self.cfg.watchdog_ms) || (self.net_armed && self.net_silent_ms > self.cfg.net_watchdog_ms) {
             Some(Fault::HostSilent)
         } else {
             None
@@ -211,14 +265,27 @@ impl Controller {
     }
 
     /// Carries out a command and gives its one-line reply (`read` is answered by the caller, which has the readings).
-    pub fn reply(&mut self, cmd: Command) -> &'static str {
+    pub fn reply(&mut self, cmd: Command, source: Source) -> &'static str {
+        let network = source == Source::Network;
+        if network {
+            if !self.net_write && matches!(cmd, Command::Start | Command::Clear | Command::Set(..)) {
+                return "refused: the network port is read-only without the NET jumper";
+            }
+            self.net_silent_ms = 0;
+        }
         match cmd {
-            Command::Start => self.start(),
+            Command::Start if !self.ready => return "refused: cooler limit not recognised",
+            Command::Start => {
+                if self.state == State::Off {
+                    self.net_armed = network;
+                }
+                self.start()
+            }
             Command::Stop => self.stop(),
             Command::Clear => self.clear(),
             Command::Read => {}
             Command::Set(name, value) => match self.set(name, value) {
-                Ok(()) => {}
+                Ok(()) => self.net_armed |= network && matches!(self.state, State::Cooling | State::Running),
                 Err(Refused::UnknownChannel) => return "refused: unknown channel",
                 Err(Refused::AboveFullScale) => return "refused: above full scale",
                 Err(Refused::WrongSign) => return "refused: wrong sign",
@@ -241,6 +308,8 @@ impl Controller {
     /// Call at a fixed rate with fresh readings; copy the result to the hardware.
     pub fn tick(&mut self, inp: &Inputs, dt_ms: u32) -> &Outputs {
         self.silent_ms = if inp.host_spoke { 0 } else { self.silent_ms.saturating_add(dt_ms) };
+        self.net_silent_ms = self.net_silent_ms.saturating_add(dt_ms);
+        self.net_write = inp.net_write;
         if self.state == State::Off || matches!(self.state, State::Fault(_)) {
             self.shut();
             return &self.out;
@@ -329,8 +398,8 @@ mod tests {
     use super::*;
 
     const CFG: Config = Config { ntc_target: 40_000, ntc_window: 50, ntc_hot: 36_000, ntc_short: 33_500, ntc_open: 40_700,
-                                 settle_ms: 2_000, slew_per_ms: 20, watchdog_ms: 0, kp_256: 512, ki_256: 256 };
-    const GOOD: Inputs = Inputs { ntc: 40_000, supply_mv: 12_000, host_spoke: false };
+                                 settle_ms: 2_000, slew_per_ms: 20, watchdog_ms: 0, net_watchdog_ms: 10_000, kp_256: 512, ki_256: 256 };
+    const GOOD: Inputs = Inputs { ntc: 40_000, supply_mv: 12_000, host_spoke: false, net_write: false };
 
     fn running() -> Controller {
         let mut c = Controller::new(CFG);
@@ -340,6 +409,84 @@ mod tests {
         }
         assert_eq!(c.state(), State::Running);
         c
+    }
+
+    const JUMPER: Inputs = Inputs { net_write: true, ..GOOD };
+
+    #[test]
+    fn the_network_port_only_reads_and_stops_without_the_jumper() {
+        let mut c = running();
+        for line in ["start", "clear", "set GAIN 10"] {
+            assert!(c.reply(parse(line).unwrap(), Source::Network).starts_with("refused"), "{line}");
+        }
+        assert_eq!(c.reply(Command::Status, Source::Network), "Running");
+        assert_eq!(c.reply(Command::Read, Source::Network), "ok");
+        assert_eq!(c.reply(Command::Stop, Source::Network), "ok");
+        assert_eq!(c.state(), State::Off);
+        c.tick(&JUMPER, 10);
+        assert_eq!(c.reply(Command::Set("GAIN", 10.0), Source::Network), "ok");
+        assert_eq!(c.reply(Command::Start, Source::Network), "ok");
+        assert_eq!(c.state(), State::Cooling);
+    }
+
+    #[test]
+    fn a_network_session_must_keep_talking_whatever_the_local_ports_do() {
+        let mut c = Controller::new(CFG);
+        for _ in 0..6_000 {
+            c.tick(&JUMPER, 10); // a minute of silence before anybody connects
+        }
+        c.reply(Command::Start, Source::Network);
+        let local = Inputs { host_spoke: true, ..JUMPER }; // somebody polls `read` on the USB port all the time
+        for k in 0..900 {
+            c.tick(&local, 10);
+            if k % 100 == 0 {
+                c.reply(Command::Status, Source::Network);
+            }
+        }
+        assert_eq!(c.state(), State::Running);
+        for _ in 0..1_002 {
+            c.tick(&local, 10);
+        }
+        assert_eq!(c.state(), State::Fault(Fault::HostSilent));
+        assert_eq!(*c.outputs(), Outputs::OFF);
+    }
+
+    #[test]
+    fn a_local_session_has_no_network_watchdog_until_the_network_sets_something() {
+        let mut c = running();
+        for _ in 0..3_000 {
+            c.tick(&JUMPER, 10);
+        }
+        assert_eq!(c.state(), State::Running);
+        c.reply(Command::Status, Source::Network); // reading does not take the session over
+        for _ in 0..1_500 {
+            c.tick(&JUMPER, 10);
+        }
+        assert_eq!(c.state(), State::Running);
+        c.reply(Command::Set("GAIN", 20.0), Source::Network);
+        for _ in 0..1_002 {
+            c.tick(&JUMPER, 10);
+        }
+        assert_eq!(c.state(), State::Fault(Fault::HostSilent));
+    }
+
+    #[test]
+    fn the_settings_follow_the_cooler_limit_and_an_unknown_limit_refuses_start() {
+        assert_eq!(profile(750).unwrap().ntc_target, BOARD.ntc_target);
+        assert_eq!(profile(200).unwrap().ntc_target, STANDIN.ntc_target);
+        assert!([0, 100, 450, 1_500, 3_300].iter().all(|mv| profile(*mv).is_none()));
+        for cfg in [BOARD, STANDIN] {
+            assert!(cfg.ntc_short < cfg.ntc_hot && cfg.ntc_hot < cfg.ntc_target && cfg.ntc_target < cfg.ntc_open);
+        }
+        let mut c = Controller::new(CFG);
+        c.configure(None);
+        assert_eq!(c.reply(Command::Start, Source::Local), "refused: cooler limit not recognised");
+        c.start();
+        assert_eq!(c.state(), State::Off);
+        c.configure(profile(200));
+        assert_eq!(c.reply(Command::Start, Source::Local), "ok");
+        c.configure(profile(750)); // a board swapped while running changes nothing until it is off
+        assert_eq!(c.cfg.ntc_target, STANDIN.ntc_target);
     }
 
     #[test]
@@ -489,7 +636,7 @@ mod tests {
                 3 => { let _ = c.set(SOURCES[next(11) as usize].name, next(170) as f32); }
                 _ => {}
             }
-            let inp = Inputs { ntc: if next(300) == 0 { next(65_536) as u16 } else { 40_000 + next(40) as u16 }, supply_mv: 12_000, host_spoke: next(20) != 0 };
+            let inp = Inputs { ntc: if next(300) == 0 { next(65_536) as u16 } else { 40_000 + next(40) as u16 }, supply_mv: 12_000, host_spoke: next(20) != 0, net_write: next(2) == 0 };
             let o = *c.tick(&inp, 10);
             assert!(o.en_vq || o.dac == [0; 16]);
             assert!(o.tec_on || o.tec_set == TEC_CENTRE);

@@ -10,6 +10,9 @@ Scenario: set values, start, cool from ambient to 25 degC, lasers on, the thermi
 25 s (fault), is reconnected, clear.
 
     python twin.py   ->  results/twin.png, results/twin.csv, results/twin.txt
+    python twin.py --serve [port] [--jumper]   ->  the firmware and these models in real time behind a TCP port of
+        this computer (5025), answering as the board's network port will: `python tools/picdemo.py localhost:5025 status`.
+        Without --jumper it only reads and stops, like a board without its network-write jumper.
 """
 import csv
 import os
@@ -34,9 +37,11 @@ LOOSE = range(2500, 2700)                     # thermistor disconnected
 LASER, SOA = "GAIN", "SOA"
 
 
-def channels():
+def channels(read=False):
+    """Set-point channels, or with read=True the names of the read-out inputs in converter order."""
     with open(os.path.join(HERE, "controller", "channels.csv"), newline="") as f:
-        return [r for r in csv.DictReader(f) if r["kind"] != "read"]
+        rows = list(csv.DictReader(f))
+    return [r["name"] for r in rows if r["kind"] == "read"] if read else [r for r in rows if r["kind"] != "read"]
 
 
 def ntc_code(temp_c, loose):
@@ -68,37 +73,100 @@ def laser_power(p, current, temp_c):
     return p["laser_slope"] * max(current - threshold, 0.0), threshold
 
 
-def main():
-    chans = channels()
-    exe = os.path.join(HERE, "firmware", "target", "release", "examples", "twin")
-    subprocess.run(["cargo", "build", "--release", "--quiet", "--example", "twin"], cwd=os.path.join(HERE, "firmware"), check=True)
-    fw = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+class Bench:
+    """The hardware half around the firmware process: one call of step() is one 10 ms control step."""
 
-    def ask(line):
-        fw.stdin.write(line + "\n")
-        return fw.stdout.readline().split()
+    def __init__(self):
+        exe = os.path.join(HERE, "firmware", "target", "release", "examples", "twin")
+        subprocess.run(["cargo", "build", "--release", "--quiet", "--example", "twin"], cwd=os.path.join(HERE, "firmware"), check=True)
+        self.fw = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.chans, self.p, self.temp, self.row = channels(), nominal(), T["ambient"], None
 
-    p = nominal()
-    temp = T["ambient"]
-    log, replies = [], []
-    for k in range(STEPS):
-        for c in SCRIPT.get(k, []):
-            replies.append((k * DT, c, " ".join(ask("cmd " + c)[1:])))
-        out = ask("tick %d 12000" % ntc_code(temp, k in LOOSE))
-        state, tec_on, en_vq, tec_set = out[1], out[2] == "1", out[3] == "1", int(out[4])
-        codes = [int(x) for x in out[5:]]
-        ma = {c["name"]: codes[int(c["converter_channel"])] / 65535 * 2.5 * float(c["per_volt"]) for c in chans}
+    def ask(self, line):
+        self.fw.stdin.write(line + "\n")
+        return self.fw.stdout.readline().strip().split(" ", 1)[1]
+
+    def close(self):
+        self.fw.stdin.close()
+        self.fw.wait()
+
+    def step(self, k, loose=False, jumper=False):
+        ntc = ntc_code(self.temp, loose)
+        out = self.ask("tick %d 12000 %d" % (ntc, jumper)).split()
+        state, tec_on, en_vq, tec_set = out[0], out[1] == "1", out[2] == "1", int(out[3])
+        codes = [int(x) for x in out[4:]]
+        ma = {c["name"]: codes[int(c["converter_channel"])] / 65535 * 2.5 * float(c["per_volt"]) for c in self.chans}
         drive = {n: (v if en_vq else 0.0) for n, v in ma.items() if not n.startswith("MZT")}   # sources need their rail
         i_tec = tec_current(tec_on, tec_set)
         heat_in = sum(drive.values()) * 1e-3 * T["diode_voltage"]
-        dtemp = (heat_in - heat_pumped(i_tec, temp, T["ambient"]) + T["leak"] * (T["ambient"] - temp)) / T["heat_capacity"]
-        temp += dtemp * DT
-        power, threshold = laser_power(p, drive[LASER] * 1e-3, temp)
-        log.append(dict(t=k * DT, state=state, temp=temp, i_tec=i_tec, gain_ma=drive[LASER], soa_ma=drive[SOA],
+        dtemp = (heat_in - heat_pumped(i_tec, self.temp, T["ambient"]) + T["leak"] * (T["ambient"] - self.temp)) / T["heat_capacity"]
+        self.temp += dtemp * DT
+        power, threshold = laser_power(self.p, drive[LASER] * 1e-3, self.temp)
+        p = self.p
+        self.row = dict(t=k * DT, state=state, temp=self.temp, i_tec=i_tec, gain_ma=drive[LASER], soa_ma=drive[SOA],
                         bias_v=ma["MZT1"], power_mw=power * 1e3, mon_ua=power * T["mon_tap"] * p["pd_resp"] * 1e6,
-                        wavelength_nm=p["wavelength"] * 1e9 + T["wavelength_drift"] * 1e9 * (temp - 25), rails=int(en_vq)))
-    fw.stdin.close()
-    fw.wait()
+                        wavelength_nm=p["wavelength"] * 1e9 + T["wavelength_drift"] * 1e9 * (self.temp - 25), rails=int(en_vq), ntc=ntc)
+        return self.row
+
+    def answer(self, text, word="net"):
+        """The reply to one command line, as the network port (or with word="cmd" a serial port) gives it."""
+        if text == "read":                    # the read-out inputs as this model has them, in the firmware's own format
+            r = self.row
+            volts = {"MON": -2.5 - r["mon_ua"] * 1e-3, "MZT2": r["bias_v"]}
+            codes = [r["ntc"] if n == "NTC" else int(32768 + volts.get(n, -2.5 if not n.startswith("MZT") else 0.0) / 0.0003125) for n in channels(read=True)]
+            return self.ask("readings %s %s %.4f" % (word, " ".join(map(str, codes)), 1.5 + 0.4 * r["i_tec"]))
+        return self.ask(word + " " + text)
+
+
+def serve(port, jumper):
+    """The same text commands on a TCP port of this computer, in real time: what the board's network port answers."""
+    import select
+    import socket
+    import time
+    bench = Bench()
+    server = socket.create_server(("127.0.0.1", port))                       # this computer only: it is a model, not a service
+    print("twin on 127.0.0.1:%d, network-write jumper %s. Ctrl-C ends." % (server.getsockname()[1], "fitted" if jumper else "not fitted"), flush=True)
+    client, pending, k, t0 = None, b"", 0, time.monotonic()
+    bench.step(0, jumper=jumper)
+    try:
+        while True:
+            ready, _, _ = select.select([client or server], [], [], max(0.0, t0 + k * DT - time.monotonic()))
+            if ready and client is None:
+                client, pending = server.accept()[0], b""                    # one client at a time, like the board
+            elif ready:
+                try:
+                    data = client.recv(4096)
+                except OSError:
+                    data = b""
+                pending += data
+                while b"\n" in pending:
+                    line, pending = pending.split(b"\n", 1)
+                    text = line.decode(errors="replace").strip()
+                    if text:
+                        client.sendall((bench.answer(text) + "\r\n").encode())
+                if not data or len(pending) > 64:                              # gone, or not sending lines
+                    client.close()
+                    client = None
+            if time.monotonic() >= t0 + k * DT:
+                k += 1
+                bench.step(k, jumper=jumper)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        bench.close()
+
+
+def main():
+    bench = Bench()
+    p = bench.p
+    log, replies = [], []
+    for k in range(STEPS):
+        for c in SCRIPT.get(k, []):
+            replies.append((k * DT, c, bench.ask("cmd " + c)))
+        log.append(bench.step(k, loose=k in LOOSE))
+    bench.close()
+    for r in log:
+        del r["ntc"]
 
     # operating point just before the thermistor comes loose -> the link model
     op = log[LOOSE.start - 1]
@@ -161,4 +229,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if sys.argv[1:2] == ["--serve"]:
+        serve(int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 5025, "--jumper" in sys.argv)
+    else:
+        main()

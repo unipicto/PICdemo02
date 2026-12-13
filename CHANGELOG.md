@@ -11,6 +11,9 @@ board's copper is at least a minor version.
 - `link_sim.py`: drive swing table in `results/summary.md`; the driver requirement is 2.0 V single-ended (1.5 V is the bare minimum at the highest assumed Vpi).
 - `connector_sim.py`: fit check of a standard 12-fibre ribbon ferrule on the fibre side.
 - `docs/requirements.md`: planned rows for a network port, a 10 Gb/s data path and a standard optical connector.
+- Firmware: commands carry their source. The network port only reads and stops until a jumper is fitted; with it, a network client that starts or sets anything must send a command every 10 s or everything switches off. Settings for the stand-in front end, chosen from the cooler limit the hardware is strapped to. No change for the serial ports.
+- `twin.py --serve`: the firmware and the board models in real time behind a local TCP port, answering as the network port will.
+- `tools/picdemo.py`: network addresses (`host:5025`), `hold`, a keep-alive during long sweep steps.
 - `standin/limits.py`, `docs/requirements.md` rows S1 to S9: a stand-in front end from catalogue parts and the limits that keep the controller inside their ratings.
 
 ## [0.1.1] - 2026-12-12

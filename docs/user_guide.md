@@ -43,12 +43,15 @@ One command per line, lower case. Replies are one line.
 | Command | What it does | Reply |
 |---|---|---|
 | `status` | Reports the state | `Off`, `Cooling`, `Running`, or `Fault(<cause>)` |
-| `start` | From `Off`: cooler on, then rails and currents once the temperature holds | `ok` |
+| `start` | From `Off`: cooler on, then rails and currents once the temperature holds | `ok`, or `refused: cooler limit not recognised` (controller rev B: the cooler limit setting could not be read) |
 | `stop` | Everything off; set values kept. A fault stays latched | `ok` |
 | `clear` | Leaves a fault for `Off` and sets every value back to zero: set them again on purpose | `ok` |
 | `set <name> <value>` | Sets a current (mA) or a bias (V, negative). Takes effect while running, at the ramp rate | `ok`, or `refused: unknown channel`, `refused: above full scale`, `refused: wrong sign` |
 | `read` | All read-out inputs and the cooler current; values at most 10 ms old | see below |
 | anything else | | `?` |
+
+On the network port, `start`, `clear` and `set` answer `refused: the network port is read-only without the NET jumper`
+until that jumper is fitted (see Network port below).
 
 ### Channels for `set`
 
@@ -90,7 +93,7 @@ and set the values again.
 | `Fault(Thermistor)` | thermistor reading below 0.1 V or above 2.45 V: shorted or open | cooler cable to J13, thermistor bond |
 | `Fault(TooHot)` | thermistor node below 0.76 V, about 45 °C | cooler polarity, heat sinking of the base plate |
 | `Fault(Supply)` | 12 V input outside 10.8 to 13.2 V | the supply and its cable |
-| `Fault(HostSilent)` | no command for longer than the host watchdog time | only when the watchdog is on; in the released firmware it is off (`watchdog_ms: 0` in `firmware/src/lib.rs`) and can only be changed by rebuilding |
+| `Fault(HostSilent)` | a network client started or set something and then sent nothing for 10 s; or no command for longer than the host watchdog time | network: keep the client talking (`picdemo.py <host>:5025 hold`). The host watchdog for the serial ports is off in the released firmware (`watchdog_ms: 0` in `firmware/src/lib.rs`) and can only be changed by rebuilding |
 
 ## Board facts
 
@@ -118,3 +121,23 @@ python tools/picdemo.py COM5 li GAIN 0 120 5      # laser power curve: steps GAI
 ```
 
 See the file's header for its use as a library.
+
+## Network port
+
+Planned for controller rev B (Ethernet, TCP port 5025, one client). The firmware logic for it is in place and
+tested, and the digital twin offers the same port today, so scripts can be written before the board exists:
+
+```
+python twin.py --serve                            # the firmware and the board models, in real time, on localhost:5025
+python tools/picdemo.py localhost:5025 status
+python twin.py --serve --jumper                   # as a board with its NET jumper fitted
+python tools/picdemo.py localhost:5025 li GAIN 0 120 5
+```
+
+- **Without the NET jumper** a network client can use `status`, `read` and `stop` only. Anyone on the network
+  can watch, and can switch off, but cannot switch a laser on.
+- **With the jumper** every command works. A client that starts or sets anything must then send a command at
+  least every 10 s. If it goes away, the board switches everything off with `Fault(HostSilent)`. Sweeps keep
+  talking by themselves; for manual work run `python tools/picdemo.py <host>:5025 hold` in a second window.
+- The serial ports keep working as before and are never restricted. A `stop` from any port ends a network session.
+- There is no password and no encryption. Use the port on a bench network only; see `SECURITY.md`.

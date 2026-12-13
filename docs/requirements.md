@@ -89,10 +89,10 @@ Decided on 2026-12-13 from the checks named in each row. Nothing below is in the
 | D3 | Signal quality without instruments: retimer lock and eye contour. Error ratio: the partner's frame counters or an external detector (the small retimer has a pattern generator but no checker) | line card, `link` command | - | planned |
 | D4 | Cage supply 3.3 V at 1.2 A (copper modules are listed at up to 2.5 W, some higher) | line card | - | planned |
 | D5 | Partner equipment is a second set or a fixed-channel module: a standard 1550 nm module may transmit anywhere from 1530 to 1565 nm and only PD1 is a fast lane | `docs/app_notes.md` | - | planned |
-| O1 | Fibre side of the connector is a standard 12-fibre ribbon ferrule (250 um pitch); the five ports take positions 4 to 8 | `connector_sim.py` `standard_ferrule` | the fibre-side lens plate begins 0.35 mm east of the board edge, so plate and ferrule (wider than the notch) clear the board in plan view; heights not checked; ferrule body size recalled | checked (plan view) |
+| O1 | Fibre side of the connector is a standard 12-fibre ribbon ferrule (250 um pitch); the five ports take positions 4 to 8 | `connector_sim.py` `standard_ferrule` | the fibre-side lens plate begins 0.35 mm east of the board edge, so plate and ferrule (wider than the notch) clear the board in plan view; in 3D (`pcb/assembly.py`) lens plate and ferrule touch neither board, carrier, cooler nor controller; ferrule body size recalled | checked |
 | O2 | The ferrule's guide pins point away from the chip: towards it they would meet the notch walls by 0.48 mm | as O1 | as O1 | checked |
-| O3 | Mating force never reaches the cooled carrier: a short ribbon from the ferrule to a bulkhead adaptor on a bracket | chip board rev C | - | planned |
-| O4 | A breakout cable to duplex single-fibre connectors for partner modules | `pcb/bom.csv` | - | planned |
+| O3 | Mating force never reaches the cooled carrier: the bulkhead adaptor sits on a bracket that stands on the base plate, and the ribbon from the ferrule to it has slack (55 mm of ribbon over 50 mm) | `pcb/assembly.py` | the script asserts the slack, a bend radius of 30 mm or more (37 mm), that the bracket stands on the plate and that nothing touches; plug, adaptor and bracket sizes are recalled, not from the parts' drawings | checked (model); never built |
+| O4 | A breakout cable to single-fibre connectors for partner modules: transmitter 1 on leg 6, receiver on leg 7, transmitter 2 on leg 8 (legs 4 and 5 are the alignment loop) | `pcb/bom.csv`, `connector_notes.md` | port map from `connector_sim.py`; valid for a straight-through cable, a reversed one gives 13 minus the number | specified; never built |
 
 ### Stand-in front end
 

@@ -1,5 +1,5 @@
-"""3D assembly: the chip board from KiCad plus chip, carrier, cooler, lens ferrule and base plate, and the
-controller board from KiCad plugged on top.
+"""3D assembly: the chip board from KiCad plus chip, carrier, cooler, the optical connector and base plate, and
+the controller board from KiCad plugged on top.
 
 Run with FreeCAD's command-line Python:  "<FreeCAD>/bin/freecadcmd" pcb/assembly.py
   -> pcb/assembly.step and pcb/assembly.FCStd
@@ -8,6 +8,7 @@ Coordinates are those of pcb/picdemo01.step: mm, origin at the board's south-wes
 corner, board bottom at z = 0. The added parts are plain blocks at nominal size; they
 show fit and stack height, they are not manufacturing models.
 """
+import math
 import os
 
 import FreeCAD
@@ -22,7 +23,15 @@ CHIP_XY, CHIP = (27.0, 28.7), (6.65, 2.6, 0.35)          # cleaved length, width
 DIE = (25.89, 30.03, 1.04, 0.87, 0.203)                  # receive amplifier die, from make_carrier.py: x, y, length, width, thickness
 CARRIER_T, TEC_T, GAP, PLATE_T = 0.635, 1.9, 0.2, 4.0
 STANDOFF = 4.0                                           # board bottom to plate: the header pins reach 3 mm below the board
-LENS_Y, FERRULE = 1.425, (3.0, 2.45, 1.25)               # lens array centre on the chip; ferrule length, width, height
+LENS_Y, CHIP_LENS = 1.425, (0.2, 2.45, 1.25)             # lens array centre on the chip; chip-side lens array length, width, height
+# The optical connector, from connector_sim.py: 0.5 mm gap, fibre-side lens plate 0.688 mm thick, the ribbon ferrule's
+# middle 0.125 mm south of the RX port. Ferrule 8 x 6.4 x 2.5 mm; plug, adaptor and their sizes: recalled from
+# catalogue parts, not confirmed against the parts bought. They show the fit and the force path only.
+LENS_GAP, FIBRE_LENS, FERRULE_SOUTH, MT = 0.5, 0.688, 0.125, (8.0, 6.4, 2.5)
+RIBBON = (50.0, 55.0, 3.2, 0.4)                          # between ferrule and plug: distance, ribbon length, width, thickness
+BEND_MIN = 30.0                                          # mm, ordinary single-mode ribbon (bend-insensitive fibre allows less)
+PLUG, BOOT, ADAPTOR = (25.0, 12.5, 8.5), (20.0, 8.0, 5.0), (26.0, 13.5, 10.0)
+BRACKET = (2.0, 34.0, 20.0)                              # upright: thickness, width, height above the adaptor's axis; foot 20 mm long
 # Controller: its sockets sit 34 mm right of the chip board's headers in KiCad (controller/fit_check.py); each STEP
 # file has its origin at its board's south-west corner, so the controller's file moves by (-100, -35) mm here.
 CTL_SHIFT = (-100.0, -35.0)
@@ -77,8 +86,34 @@ carrier = block("carrier_AlN", x0, y0, z_carrier, x1 - x0, NOTCH[3] - NOTCH[1] -
 tec = block("cooler", x0, y0, z_tec, x1 - x0, NOTCH[3] - NOTCH[1] - 2 * GAP, TEC_T)
 chip = block("chip_InP", CHIP_XY[0], CHIP_XY[1], z_chip, *CHIP)
 die = block("receive_amplifier_die", DIE[0], DIE[1], T_PCB, *DIE[2:])
-ferrule = block("lens_ferrule", facet + 0.05, CHIP_XY[1] + LENS_Y - FERRULE[1] / 2, z_chip + CHIP[2] - FERRULE[2] / 2, *FERRULE)   # centred on the waveguides at the chip top
-plate = block("base_plate", -103.0, -38.0, -STANDOFF - PLATE_T, 146.0, 136.0, PLATE_T)                  # under both boards
+z_beam, y_beam = z_chip + CHIP[2], CHIP_XY[1] + LENS_Y        # the waveguides are at the chip top
+ferrule = block("lens_ferrule", facet, y_beam - CHIP_LENS[1] / 2, z_beam - CHIP_LENS[2] / 2, *CHIP_LENS)   # the lens array glued to the facet
+
+
+def along(name, x, size, y=None):
+    """A block on the fibre axis from x eastwards: size is (length, width, height)."""
+    return block(name, x, (y_beam - FERRULE_SOUTH if y is None else y) - size[1] / 2, z_beam - size[2] / 2, *size), x + size[0]
+
+
+# The fibre side is a separate, standard piece: lens plate, 12-fibre ribbon ferrule, a ribbon with slack, a plug in a
+# bulkhead adaptor on a bracket that stands on the base plate. A cable pushed into the adaptor loads the bracket and
+# the plate; the slack ribbon carries no push to the ferrule, the lens plate or the cooled carrier.
+fibre_lens, x = along("fibre_lens_plate", facet + CHIP_LENS[0] + LENS_GAP, (FIBRE_LENS,) + MT[1:])
+mt, x = along("ribbon_ferrule", x, MT)
+half = next(a / 1000 for a in range(1, 1571) if (a / 1000) / math.sin(a / 1000) >= RIBBON[1] / RIBBON[0])    # half the arc's angle
+bend, rise = RIBBON[1] / (2 * half), RIBBON[1] / (2 * half) * (1 - math.cos(half))
+assert bend >= BEND_MIN and RIBBON[1] - RIBBON[0] >= 3.0, "ribbon: bend radius %.0f mm, slack %.1f mm" % (bend, RIBBON[1] - RIBBON[0])
+ribbon = block("ribbon", x, y_beam - FERRULE_SOUTH - RIBBON[2] / 2, z_beam - RIBBON[3] / 2, RIBBON[0], RIBBON[2], rise + RIBBON[3])   # the space its upward bow takes
+boot, x = along("plug_boot", x + RIBBON[0], BOOT)
+plug, x = along("connector_plug", x, PLUG)
+adaptor, x_out = along("bulkhead_adaptor", x, ADAPTOR)
+x_up = x + ADAPTOR[0] / 2 - BRACKET[0] / 2                    # the upright holds the adaptor at its middle
+upright = Part.makeBox(BRACKET[0], BRACKET[1], z_beam + BRACKET[2] + STANDOFF, FreeCAD.Vector(x_up, y_beam - FERRULE_SOUTH - BRACKET[1] / 2, -STANDOFF))
+foot = Part.makeBox(20.0, BRACKET[1], BRACKET[0], FreeCAD.Vector(x_up, y_beam - FERRULE_SOUTH - BRACKET[1] / 2, -STANDOFF))
+bracket = doc.addObject("Part::Feature", "connector_bracket")
+bracket.Shape = upright.fuse(foot).cut(adaptor.Shape)
+optics = [fibre_lens, mt, ribbon, boot, plug, adaptor, bracket]
+plate = block("base_plate", -103.0, -38.0, -STANDOFF - PLATE_T, math.ceil(x_out + 4.0) + 103.0, 136.0, PLATE_T)   # under both boards and the connector bracket
 pedestal = block("pedestal", x0 - 1.0, y0 - 1.0, -STANDOFF, NOTCH[2] - x0 + 4.0, NOTCH[3] - NOTCH[1] - 2 * GAP + 2.0, z_tec + STANDOFF)
 spacers = [block("spacer%d" % (i + 1), x - 3.0, y - 3.0, -STANDOFF, 6.0, 6.0, STANDOFF) for i, (x, y) in enumerate(((2.5, 48.0), (2.5, 12.0), (13.0, 42.0), (13.0, 18.0)))]
 upper = [block("board_spacer%d" % (i + 1), x - 2.5, y - 2.5, T_PCB, 5.0, 5.0, z_ctl - T_PCB) for i, (x, y) in enumerate(SHARED_HOLES)]
@@ -88,7 +123,7 @@ doc.recompute()
 # self-check: nothing added may cut into the board or a connector, and the stack must close on the plate
 pcb = max(solids, key=lambda shape: shape.Volume)
 assert abs(pcb.BoundBox.ZLength - T_PCB) < 0.2 and abs(pcb.BoundBox.XLength - 34.0) < 0.1, "largest solid is not the bare board"
-added = [carrier, tec, chip, die, ferrule, plate, pedestal] + spacers + upper + posts
+added = [carrier, tec, chip, die, ferrule, plate, pedestal] + spacers + upper + posts + optics
 for part in added:
     for shape in solids:
         if shape is pcb and part in spacers + upper:
@@ -100,6 +135,8 @@ for i, a in enumerate(added):
 assert abs(tec.Shape.BoundBox.ZMin - pedestal.Shape.BoundBox.ZMax) < 1e-6 and abs(pedestal.Shape.BoundBox.ZMin - plate.Shape.BoundBox.ZMax) < 1e-6
 assert chip.Shape.BoundBox.YMin > carrier.Shape.BoundBox.YMin and chip.Shape.BoundBox.YMax < carrier.Shape.BoundBox.YMax
 assert abs(carrier.Shape.BoundBox.ZMax - T_PCB) < 1e-6 and die.Shape.BoundBox.XMax < CHIP_XY[0]
+print("connector: ferrule z %.2f..%.2f (board top %.2f), ribbon %.0f mm over %.0f mm: bend radius %.0f mm, rises %.1f mm; adaptor face at x %.1f, plate to x %.0f" % (mt.Shape.BoundBox.ZMin, mt.Shape.BoundBox.ZMax, T_PCB, RIBBON[1], RIBBON[0], bend, rise, x_out, plate.Shape.BoundBox.XMax))
+assert abs(bracket.Shape.BoundBox.ZMin - plate.Shape.BoundBox.ZMax) < 1e-6 and fibre_lens.Shape.BoundBox.XMin > pcb.BoundBox.XMax, "the bracket stands on the plate; the fibre side is clear of the board"
 print("chip top z %.2f, board top z %.2f, cooler z %.2f..%.2f, plate top z %.2f" % (chip.Shape.BoundBox.ZMax, T_PCB, z_tec, z_carrier, -STANDOFF))
 
 # the controller: header pins may enter sockets, nothing else may touch; every socket stands on a header

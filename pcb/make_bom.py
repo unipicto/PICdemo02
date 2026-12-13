@@ -20,7 +20,11 @@ OFF_BOARD = [  # mounted with the chip, not placed on the board itself
     ("", "thermoelectric cooler", "generic, about 8 x 8 mm, 3 W at 30 K, 1.5 A", 1),
     ("", "thermistor", "generic 10 kohm NTC, 1 %, B about 3950, 0402", 1),
     ("", "bond wire", "25 um gold wire, 63 positions (pcb/drawings/bond_diagram.pdf)", 1),
-    ("", "lensed fibre", "single-mode lensed fibre or lens array, see connector_notes.md", 1),
+    ("", "lens arrays", "chip-side lens array and fibre-side lens plate, see connector_notes.md", 1),
+    ("", "ribbon jumper", "12-fibre single-mode ribbon, one end a bare 12-fibre ribbon ferrule (flat, guide pins fitted), the other an angled multi-fibre push-on plug without pins; 55 mm of free ribbon", 1),
+    ("", "bulkhead adaptor", "multi-fibre push-on adaptor, flanged, single-mode, key up to key down", 1),
+    ("", "adaptor bracket", "custom angle, 2 mm aluminium, stands on the base plate (pcb/assembly.py)", 1),
+    ("", "breakout cable", "angled multi-fibre push-on plug with pins to 12 single-fibre LC connectors, single-mode, straight-through (fibre n on leg n); legs 6, 7 and 8 are used", 1),
 ]
 
 groups = {}

@@ -157,7 +157,7 @@ The USB-C sockets in the 3D views are plain stand-in shells: KiCad's library has
 | `controller/` | Controller board: circuit as data, generated schematic, placement and routing script, circuit simulation (`spice_check.py`) |
 | `firmware/` | Control logic and its tests; `board/`: the program for the controller's processor |
 | `build.sh` | Rebuilds everything in order |
-| `pcb/assembly.py` | Adds chip, carrier, cooler, ferrule, base plate and the controller board to the chip board's STEP file in FreeCAD, with a collision check |
+| `pcb/assembly.py` | Adds chip, carrier, cooler, the optical connector with its bracket, base plate and the controller board to the chip board's STEP file in FreeCAD, with a collision check |
 | `pcb/fab/`, `pcb/drawings/` | Gerber, drill and placement files; fabrication and assembly drawings; renders |
 
 ## Tool stack

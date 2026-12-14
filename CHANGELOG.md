@@ -6,6 +6,12 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+To be released as 0.2.0, the first version of PICdemo02. PICdemo02 continues PICdemo01 0.1.1
+(https://github.com/unipicto/PICdemo01); the entries for 0.1.1 and earlier below are PICdemo01's.
+
+### Changed
+- Project name PICdemo02: titles, links, citation, the controller's USB name and its network host name (`picdemo02`).
+
 ### Added
 - `SECURITY.md`: scope, supported versions and private reporting through GitHub.
 - `link_sim.py`: drive swing table in `results/summary.md`; the driver requirement is 2.0 V single-ended (1.5 V is the bare minimum at the highest assumed Vpi).

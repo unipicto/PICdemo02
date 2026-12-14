@@ -155,7 +155,7 @@ See the file's header for its use as a library.
 ## Network port
 
 Controller rev B has an Ethernet port: TCP port 5025, one client at a time, the same commands. The board asks
-the network for an address (DHCP) under the name `picdemo01`. On a cable straight to a PC, where nobody
+the network for an address (DHCP) under the name `picdemo02`. On a cable straight to a PC, where nobody
 answers, it gives itself a link-local address (169.254.x.y) after 10 s, as the PC does. `ip` on a serial port
 shows the address. The digital
 twin offers the same port, so scripts can be written before the board exists:

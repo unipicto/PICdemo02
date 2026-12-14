@@ -1,4 +1,4 @@
-//! PICdemo01 controller firmware for the board's STM32G474CET6 (controller rev B).
+//! PICdemo02 controller firmware for the board's STM32G474CET6 (controller rev B).
 //!
 //! Everything that decides what may switch on lives in `picdemo01-control` and is tested on a PC.
 //! This file only moves numbers: thermistor and supply readings in, converter codes and enable pins out,
@@ -291,8 +291,8 @@ async fn main(_spawner: Spawner) {
     // The board's own USB port, a serial port with the same commands.
     // shortcut: pid.codes test IDs, for development only; a board that is handed out needs its own IDs.
     let mut usb_config = embassy_usb::Config::new(0x1209, 0x0001);
-    usb_config.manufacturer = Some("PICdemo01");
-    usb_config.product = Some("PICdemo01 controller");
+    usb_config.manufacturer = Some("PICdemo02");
+    usb_config.product = Some("PICdemo02 controller");
     usb_config.self_powered = true; // VBUS only feeds the protection part
     usb_config.max_power = 0;
     let (mut config_descriptor, mut bos_descriptor, mut control_buf) = ([0; 256], [0; 256], [0; 64]);
@@ -346,7 +346,7 @@ async fn main(_spawner: Spawner) {
             return;
         };
         let mut dhcp = embassy_net::DhcpConfig::default();
-        dhcp.hostname = "picdemo01".try_into().ok();
+        dhcp.hostname = "picdemo02".try_into().ok();
         let seed = u64::from_le_bytes([uid[0], uid[1], uid[2], uid[3], uid[4], uid[5], uid[6], uid[7]]);
         let (stack, mut net_runner) = embassy_net::new(device, embassy_net::Config::dhcpv4(dhcp), &mut resources, seed);
         let serve = async {

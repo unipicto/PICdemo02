@@ -3,7 +3,7 @@ name = "picdemo01-board"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "PICdemo01 controller firmware for the board's STM32G474: pins, converters, serial ports and the network port around picdemo01-control"
+description = "PICdemo02 controller firmware for the board's STM32G474: pins, converters, serial ports and the network port around picdemo01-control"
 publish = false
 
 [dependencies]

@@ -143,7 +143,7 @@ channel of four.
 
 | Far end | Works | Why |
 |---|---|---|
-| A second PICdemo01 set | yes | the two transmitters are tuned to each other's PD1 channel (note 1) |
+| A second PICdemo02 set | yes | the two transmitters are tuned to each other's PD1 channel (note 1) |
 | A fixed-channel (DWDM) module on PD1's channel | yes | its wavelength is known and stays |
 | A standard 1550 nm module | not reliably | it may transmit anywhere from 1530 to 1565 nm and miss the channel |
 | A standard 1550 nm module, with the stand-in board in place of the chip | yes | the catalogue receiver takes 1260 to 1565 nm |

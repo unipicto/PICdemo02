@@ -10,7 +10,7 @@ guidance recommends (code, hardware design, documentation):
 | Documents, drawings (`*/drawings/*.pdf`), images, figures and results (`*.md`, `*.png`, `results/`) | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/ |
 
 Hardware notice (CERN-OHL-P-2.0, section 3): the source of this design is
-https://github.com/unipicto/PICdemo01. Keep this notice and the licence text with
+https://github.com/unipicto/PICdemo02. Keep this notice and the licence text with
 any copy or product made from the design. The design is provided as is, without
 warranty; it has not been fabricated or tested.
 

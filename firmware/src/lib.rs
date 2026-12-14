@@ -1,4 +1,4 @@
-//! Control logic of the PICdemo01 controller board.
+//! Control logic of the PICdemo02 controller board.
 //!
 //! Everything that decides what the hardware may do is here and runs on a PC under `cargo test`:
 //! the order things switch on, the limits, and what happens on a fault. The part that talks to the

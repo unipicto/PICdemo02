@@ -23,7 +23,7 @@ OFFSET = {
     "receive amplifier": (0.10, -0.30), "demultiplexer": (-0.10, 0.05), "photodiodes": (-0.06, -0.12),
     "TX1 out": (0.0, -0.10), "RX in": (0.07, -0.02), "TX2 out": (0.0, 0.10),
 }
-TITLE = "PICdemo01 chip: two transmitters and a receiver on 6.7 x 2.6 mm of InP"
+TITLE = "PICdemo02 chip: two transmitters and a receiver on 6.7 x 2.6 mm of InP"
 KEY = [((1.0, 0.55, 0.12), "transmitted: steady from laser and booster, data pulses after the modulator"),
        ((0.2, 0.85, 1.0), "received: through the amplifier into the demultiplexer"),
        ((1.0, 0.85, 0.2), "one colour per wavelength channel, to its photodiode")]

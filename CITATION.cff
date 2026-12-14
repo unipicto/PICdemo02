@@ -1,12 +1,11 @@
 cff-version: 1.2.0
 message: "If you use or adapt this demonstrator, please cite it as below."
-title: "PICdemo01: an InP transceiver chip demonstrator, from layout to link simulation"
-version: 0.1.1
-doi: 10.5281/zenodo.25135742
+title: "PICdemo02: an InP transceiver chip demonstrator with a network port and a 10 Gb/s data path"
+version: 0.2.0
 authors:
   - name: UniPicto
-repository-code: "https://github.com/unipicto/PICdemo01"
-url: "https://github.com/unipicto/PICdemo01"
+repository-code: "https://github.com/unipicto/PICdemo02"
+url: "https://github.com/unipicto/PICdemo02"
 license:
   - MIT
   - CERN-OHL-P-2.0
@@ -19,6 +18,8 @@ abstract: >-
   and bond-path field solutions, a chip-to-fibre connector model, a 10 Gb/s link
   simulation, finite-element thermal, waveguide and electrode checks, a chip
   board and a controller board in KiCad, Rust firmware and a digital twin.
+  PICdemo02 adds a network port, a line card for 10 Gb/s Ethernet through the
+  chip, a standard optical connector and a stand-in front end of catalogue parts.
   All device values are assumed; nothing has been fabricated or measured.
 keywords:
   - photonic integrated circuit
@@ -30,4 +31,11 @@ keywords:
   - KiCad
   - Nazca Design
   - digital twin
-date-released: "2026-12-12"
+references:
+  - type: software
+    title: "PICdemo01: an InP transceiver chip demonstrator, from layout to link simulation"
+    authors:
+      - name: UniPicto
+    version: 0.1.1
+    doi: 10.5281/zenodo.25135742
+    notes: "Predecessor: the same chip, without network port, line card and standard connector."

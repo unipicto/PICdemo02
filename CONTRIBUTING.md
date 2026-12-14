@@ -1,4 +1,4 @@
-# Contributing to PICdemo01
+# Contributing to PICdemo02
 
 Thank you for looking. This is a teaching demonstrator: a correction, a better model or a
 measurement on real hardware helps the next reader as much as new features do.

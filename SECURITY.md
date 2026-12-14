@@ -1,6 +1,6 @@
 # Security policy
 
-PICdemo01 is a teaching demonstrator: a simulated design that has not been fabricated.
+PICdemo02 is a teaching demonstrator: a simulated design that has not been fabricated.
 Its security surface is small, but reports are welcome.
 
 ## What is in scope

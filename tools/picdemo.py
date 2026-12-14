@@ -1,4 +1,4 @@
-"""Talk to the PICdemo01 controller from Python (commands: docs/user_guide.md).
+"""Talk to the PICdemo02 controller from Python (commands: docs/user_guide.md).
 
     python tools/picdemo.py <port> status                        # any command, reply printed
     python tools/picdemo.py <port> li GAIN 0 120 5 [settle_s]    # sweep a current, log every reading -> li_GAIN.csv

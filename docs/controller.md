@@ -247,7 +247,7 @@ current and the 12 V monitor, runs one control step, and
 writes the 16 set-point outputs, the cooler set-point and the enables, set values before enables. It
 answers the commands on both serial ports, the probe's (115 200 baud) and the board's own USB port, and to
 one network client on TCP port 5025. It also reads the NET WRITE jumper and the cooler limit node every
-step. The network part asks for an address by DHCP under the name `picdemo01`; with a cable in and no answer
+step. The network part asks for an address by DHCP under the name `picdemo02`; with a cable in and no answer
 for 10 s it takes a link-local address (169.254.x.y from the processor's serial number), as a PC on a
 direct cable does. `ip` on any port shows the address.
 Without the module that part ends at start-up and the rest runs on.

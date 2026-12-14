@@ -1,7 +1,6 @@
-# PICdemo01: an InP transceiver chip demonstrator, from layout to link simulation
+# PICdemo02: an InP transceiver chip demonstrator with a network port and a 10 Gb/s data path
 
-[![check](https://github.com/unipicto/PICdemo01/actions/workflows/check.yml/badge.svg)](https://github.com/unipicto/PICdemo01/actions/workflows/check.yml)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25135742.svg)](https://doi.org/10.5281/zenodo.25135742)
+[![check](https://github.com/unipicto/PICdemo02/actions/workflows/check.yml/badge.svg)](https://github.com/unipicto/PICdemo02/actions/workflows/check.yml)
 ![status: simulated, not fabricated](https://img.shields.io/badge/status-simulated%2C%20not%20fabricated-orange)
 ![code: MIT](https://img.shields.io/badge/code-MIT-blue)
 ![hardware: CERN-OHL-P-2.0](https://img.shields.io/badge/hardware-CERN--OHL--P--2.0-blue)
@@ -14,7 +13,12 @@ error curves, a chip board with its thin-film carrier and bond list, a controlle
 with an on-board USB-C programmer and debugger, firmware control logic, and the
 assembly, bring-up and test procedure.
 
-![PICdemo01: boards, chip layout, eye diagram and error-ratio curve](images/hero.png)
+PICdemo02 continues [PICdemo01](https://github.com/unipicto/PICdemo01) (version 0.1.1,
+https://doi.org/10.5281/zenodo.25135742) with the same chip. New here: a network port on the controller,
+a line card that carries 10 Gb/s Ethernet through the chip, a standard 12-fibre optical connector,
+and a stand-in front end from catalogue parts that lets the electronics work before any chip exists.
+
+![PICdemo02: boards, chip layout, eye diagram and error-ratio curve](images/hero.png)
 
 **This is a teaching demonstrator, not a product design.** The chip is drawn with
 Nazca's bundled demo PDK, whose blocks are placeholders with no device data. Every
@@ -253,10 +257,11 @@ checks have not been refined to convergence.
 
 Use the "Cite this repository" button on the GitHub page, which reads `CITATION.cff`, or:
 
-> UniPicto (2026). *PICdemo01: an InP transceiver chip demonstrator, from layout to link simulation*,
-> version 0.1.1. https://doi.org/10.5281/zenodo.25135742
+> UniPicto (2026). *PICdemo02: an InP transceiver chip demonstrator with a network port and a 10 Gb/s data path*,
+> version 0.2.0. https://github.com/unipicto/PICdemo02
 
-That DOI always resolves to the latest version; each version also has its own DOI on Zenodo.
+PICdemo02 has no DOI yet: one is issued with its first release. Its predecessor, PICdemo01, is
+https://doi.org/10.5281/zenodo.25135742.
 
 Please say which version you used: results change between versions (`CHANGELOG.md`).
 

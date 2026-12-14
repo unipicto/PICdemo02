@@ -79,8 +79,8 @@ def frame(title, sub, picture, t, zoom=0.06):
         cw, ch = min(pic.width, box_w), min(pic.height, box_h)
         pic = pic.crop(((pic.width - cw) // 2, (pic.height - ch) // 2, (pic.width - cw) // 2 + cw, (pic.height - ch) // 2 + ch))
         f.paste(pic, ((W - cw) // 2, top + (box_h - ch) // 2))
-    d.text((60, H - 110), "PICdemo01", font=BOLD(34), fill=ACCENT)
-    d.text((60 + d.textlength("PICdemo01  ", font=BOLD(34)), H - 104), "open photonic transceiver demonstrator", font=REG(28), fill=DIM)
+    d.text((60, H - 110), "PICdemo02", font=BOLD(34), fill=ACCENT)
+    d.text((60 + d.textlength("PICdemo02  ", font=BOLD(34)), H - 104), "open photonic transceiver demonstrator", font=REG(28), fill=DIM)
     return f
 
 
@@ -110,7 +110,7 @@ def main():
         return card(img, light)
     chip = chip_frames()
     scenes = [  # title, subtitle, picture (or a list of frames), seconds
-        ("PICdemo01", "An open indium phosphide transceiver demonstrator: chip, boards, firmware and simulations, all from code.", load("images/stack_assembled.png", False, (0.15, 0.1, 0.85, 0.9)), 4),
+        ("PICdemo02", "An open indium phosphide transceiver demonstrator: chip, boards, firmware and simulations, all from code.", load("images/stack_assembled.png", False, (0.15, 0.1, 0.85, 0.9)), 4),
         ("One chip, two transmitters and a receiver",
          "Light paths drawn from the layout file. Amber: transmitted, pulsed after the modulators. Cyan: received, split into four channels. "
          "The colours are a code: the light is 1550 nm infrared.", chip, 8),
@@ -125,7 +125,7 @@ def main():
          load("results/twin.png"), 5),
         ("A simulated 10 Gb/s link", "Sensitivity %.1f dBm modulation amplitude; %.1f dB margin over a 10.9 dB channel. Simulated, on assumed device values." % (sens, margin),
          load("results/eye_transmitter.png", crop=(0.5, 0, 1, 1)), 5),
-        ("Open on GitHub", "github.com/unipicto/PICdemo01. Code MIT, hardware CERN-OHL-P-2.0, documents CC BY 4.0. A simulated design: not yet fabricated or measured.",
+        ("Open on GitHub", "github.com/unipicto/PICdemo02. Code MIT, hardware CERN-OHL-P-2.0, documents CC BY 4.0. A simulated design: not yet fabricated or measured.",
          load("images/chip_3d.png", False, (0, 0.2, 1, 0.9)), 4),
     ]
     out = os.path.join(BUILD, "picdemo01_video.mp4")

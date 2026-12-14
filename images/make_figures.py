@@ -38,7 +38,7 @@ def arrow(ax, a, b, color, label=None, both=False, ls="-", lw=2.0, off=(0, 1.2),
 def block_diagram(path):
     fig = plt.figure(figsize=(16, 11.4), dpi=110)
     ax = fig.add_axes((0, 0, 1, 1)); ax.set_xlim(0, 160); ax.set_ylim(-18, 96); ax.axis("off")
-    ax.text(3, 92.5, "PICdemo01: system", fontsize=20, weight="bold", va="top")
+    ax.text(3, 92.5, "PICdemo02: system", fontsize=20, weight="bold", va="top")
     ax.text(3, 87.6, "What runs where. Control above, the 10 Gb/s data path in the middle, the digital twin of the same control code below.", fontsize=12, color=MUTED, va="top")
 
     box(ax, 3, 52, 21, 30, "pc", "Host PC", ["terminal, 115200 Bd,", "or TCP port 5025:", "set · start · stop", "status · read · link", "", "probe-rs: flash, debug"])
@@ -141,14 +141,14 @@ def hero(path, social=False):
     chip = crop("inp_blocks.png", (0.04, 0.15, 0.99, 0.84))
     eye = crop("results/eye_transmitter.png", (0.5, 0.0, 1.0, 1.0))
     if social:                                            # 1280 x 640, text large enough for a link card
-        fig.text(0.04, 0.9, "PICdemo01", fontsize=44, weight="bold", color="#e6edf3", va="top")
+        fig.text(0.04, 0.9, "PICdemo02", fontsize=44, weight="bold", color="#e6edf3", va="top")
         fig.text(0.04, 0.76, "InP transceiver chip, boards, firmware\nand a digital twin, from layout to link",
                  fontsize=19, color="#9aa4ae", va="top", linespacing=1.4)
         panel(fig, (0.04, 0.06, 0.44, 0.5), "images/stack_exploded.png")
         panel(fig, (0.52, 0.53, 0.44, 0.41), chip)
         panel(fig, (0.52, 0.06, 0.44, 0.41), "images/stack_detail.png")
     else:
-        fig.text(0.03, 0.95, "PICdemo01", fontsize=30, weight="bold", color="#e6edf3", va="top")
+        fig.text(0.03, 0.95, "PICdemo02", fontsize=30, weight="bold", color="#e6edf3", va="top")
         fig.text(0.215, 0.935, "an InP transceiver demonstrator, from chip layout to a digital twin of the boards",
                  fontsize=15, color="#9aa4ae", va="top")
         top, bottom, mid = 0.76, 0.05, 0.31                # rows: the right column splits at mid

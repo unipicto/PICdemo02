@@ -117,6 +117,10 @@ Ethernet port <-> module in the cage -> retimer A -> driver -> TX jack -> RF_in 
 6. What the numbers are: the eye the retimer sees at its own input after its equaliser, width as a share of
    the 97 ps bit, height in mV. A wide eye is a good sign and a closing one an early warning. It is not an
    error ratio: for that use note 5 (frame counters) or note 2 (error detector).
+7. Lock and an open eye in both directions, but the partner's port stays down: the data comes back inverted.
+   The retimer does not mind; 10 Gb/s Ethernet does. The modulator inverts on one of its two bias slopes and
+   the sign of the receiver's amplifier is not known, so this is found here, on the bench. Swap the `RX_P` and
+   `RX_N` cables at the line card and look again.
 
 No expected values: the eye depends on the real chip and cables. The simulation's eye
 (`results/summary.md`) is at the photodiode, before the amplifier and the retimer.
@@ -161,6 +165,11 @@ computer A <-> module, line card A <-> chip A  ==== fibre, attenuator ====  chip
 5. Step the attenuation up and note where frames begin to fail, with `link` (eye, module power) and `read`
    (photodiode currents) alongside. The controller's network port carries these commands while the data flows:
    no command passes through the data path and no frame through the controller.
+
+If one direction locks with an open eye and still carries no frames, it is inverted (note 4, step 7). Between
+two sets, swap `RX_P` and `RX_N` at the card that receives that direction. Toward a module there is no cable
+to swap for what the chip transmits: use the other bias slope (note 2, step 3; over 40 km of fibre it costs
+about 6 dB). The retimer and the driver each have a polarity bit, but the firmware has no command for them.
 
 Limits of this note: a frame count resolves error ratios down to about 1e-12 in an hour of full load (37 lost frames); below
 that, note 2's error detector is the tool. Nothing here has been run.

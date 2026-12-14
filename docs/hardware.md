@@ -6,6 +6,8 @@ Status, stated plainly. Nothing has been built.
 - **Carrier** (`pcb/carrier/`): thin-film layout and bond list (`pcb/bonds.csv`, `pcb/drawings/bond_diagram.pdf`).
 - **Controller board rev B** (`controller/`): circuit as data, generated 23-page schematic whose netlist KiCad
   confirms pin by pin, electrical rule check at zero. Layout: see `docs/controller.md` for how far the routing got.
+- **Stand-in front end rev A** (`standin/`): a catalogue transmitter and receiver on the chip board's headers and jacks; laid out, rule check at zero.
+- **Line card rev A** (`linecard/`): the 10 Gb/s data path (module cage, retimer, modulator driver); circuit as data, generated schematic and board, rule check at zero.
 - **Firmware** (`firmware/`): the control logic with tests that run on a PC, and the program for the controller's processor (`firmware/board/`, built, never run on a board).
 - **Procedures**: `docs/bringup.md`.
 
@@ -217,7 +219,10 @@ touches the data. Nothing of it is built.
 - **Polarity:** the pins of cage, retimer and driver face each other in an order that would cross each pair of
   the path to the chip once. Both pairs are swapped in the netlist instead, so no line crosses and the two
   inversions cancel. Inside the retimer that channel is inverted, which matters only for its built-in pattern
-  generator.
+  generator. Not counted: the modulator inverts on one of its two bias slopes, and the sign of the receiver's
+  amplifier die is not known. The retimer locks on inverted data all the same; 10 Gb/s Ethernet does not accept
+  it (application note 4, step 7). Both chips have a polarity bit (retimer: channel register 0x1F, bit 7;
+  driver: register 10, bit 5); the firmware has no command for them.
 - **Switch-on order** is the firmware's (`docs/user_guide.md`, `link`): enable last, driver registers written
   and read back, then the two disable pins released.
 - **Assumed, not found in the data sheets:** that the driver's exposed pad is ground; where its loop-filter

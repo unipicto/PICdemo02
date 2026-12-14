@@ -100,7 +100,7 @@ module: in, light yes, fault no, 35.0 C, tx 0.500 mW, rx 0.250 mW; to chip: lock
 | `light yes` / `no` | the module receives light from its fibre |
 | `fault` | the module reports a transmitter fault |
 | `35.0 C, tx, rx` | the module's own temperature, transmitted and received optical power. `no diagnostics`: the module does not offer them in calibrated units |
-| `to chip` | data from the module toward the modulator: the retimer is locked to it, and the eye it sees, as a share of the bit period (UI) and in mV |
+| `to chip` | data from the module toward the modulator: the retimer is locked to it, and the eye it sees, as a share of the bit period (UI) and in mV. `no lock`: no data, or not at 10.3125 Gb/s |
 | `from chip` | the same for data from the chip's receiver toward the module |
 | `driver` | `off`: the controller does not enable the card. `waiting`: its supply is rising. `on`: set up, checked and released. `no answer`: enabled for 2 s and still not set up |
 

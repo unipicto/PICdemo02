@@ -46,7 +46,7 @@ current source cannot exceed 135 % of its full scale whatever the converter says
 - **NET WRITE jumper.** Open: a network client can read and stop. Fitted: it can also start and set, and must
   then keep talking (`docs/user_guide.md`, network port).
 - **Processor with 512 kB of flash**, same family, package and pin numbers as rev A's 128 kB part (compared
-  pin by pin in KiCad's symbol library). The firmware with the network stack is 99 kB.
+  pin by pin in KiCad's symbol library). The firmware with the network stack was 99 kB; with the line card's task it is 108 kB.
 - **Cooler limit that follows the hardware.** The limit divider gives 0.4 A and 0.8 V. A transistor raises it
   to 1.5 A and 3 V only while the fifth wire of the cooler cable is grounded, which only the chip board does.
   The divider hangs on the 3.3 V rail, not on the driver's reference: the limit can then be read while the

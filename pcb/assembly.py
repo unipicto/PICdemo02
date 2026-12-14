@@ -28,7 +28,7 @@ LENS_Y, CHIP_LENS = 1.425, (0.2, 2.45, 1.25)             # lens array centre on 
 # middle 0.125 mm south of the RX port. Ferrule 8 x 6.4 x 2.5 mm; plug, adaptor and their sizes: recalled from
 # catalogue parts, not confirmed against the parts bought. They show the fit and the force path only.
 LENS_GAP, FIBRE_LENS, FERRULE_SOUTH, MT = 0.5, 0.688, 0.125, (8.0, 6.4, 2.5)
-RIBBON = (50.0, 55.0, 3.2, 0.4)                          # between ferrule and plug: distance, ribbon length, width, thickness
+RIBBON = (80.0, 83.0, 3.2, 0.4)                          # between ferrule and plug: distance, ribbon length, width, thickness
 BEND_MIN = 30.0                                          # mm, ordinary single-mode ribbon (bend-insensitive fibre allows less)
 PLUG, BOOT, ADAPTOR = (25.0, 12.5, 8.5), (20.0, 8.0, 5.0), (26.0, 13.5, 10.0)
 BRACKET = (2.0, 34.0, 20.0)                              # upright: thickness, width, height above the adaptor's axis; foot 20 mm long
@@ -100,8 +100,11 @@ def along(name, x, size, y=None):
 # the plate; the slack ribbon carries no push to the ferrule, the lens plate or the cooled carrier.
 fibre_lens, x = along("fibre_lens_plate", facet + CHIP_LENS[0] + LENS_GAP, (FIBRE_LENS,) + MT[1:])
 mt, x = along("ribbon_ferrule", x, MT)
-half = next(a / 1000 for a in range(1, 1571) if (a / 1000) / math.sin(a / 1000) >= RIBBON[1] / RIBBON[0])    # half the arc's angle
-bend, rise = RIBBON[1] / (2 * half), RIBBON[1] / (2 * half) * (1 - math.cos(half))
+# Ferrule and boot both hold the ribbon in line, so it bows as a full cosine wave, not as one arc: for a span d with
+# slack s the bow is (2/pi) sqrt(d s) high and tightest at its ends and top, radius d^1.5 / (4 pi sqrt(s)).
+# shortcut: small-slope formula (the exact curve gives about 5 % more radius here), replace if the margin gets thin
+slack = RIBBON[1] - RIBBON[0]
+bend, rise = RIBBON[0] ** 1.5 / (4 * math.pi * math.sqrt(slack)), 2 / math.pi * math.sqrt(RIBBON[0] * slack)
 assert bend >= BEND_MIN and RIBBON[1] - RIBBON[0] >= 3.0, "ribbon: bend radius %.0f mm, slack %.1f mm" % (bend, RIBBON[1] - RIBBON[0])
 ribbon = block("ribbon", x, y_beam - FERRULE_SOUTH - RIBBON[2] / 2, z_beam - RIBBON[3] / 2, RIBBON[0], RIBBON[2], rise + RIBBON[3])   # the space its upward bow takes
 boot, x = along("plug_boot", x + RIBBON[0], BOOT)
@@ -138,6 +141,11 @@ assert abs(carrier.Shape.BoundBox.ZMax - T_PCB) < 1e-6 and die.Shape.BoundBox.XM
 print("connector: ferrule z %.2f..%.2f (board top %.2f), ribbon %.0f mm over %.0f mm: bend radius %.0f mm, rises %.1f mm; adaptor face at x %.1f, plate to x %.0f" % (mt.Shape.BoundBox.ZMin, mt.Shape.BoundBox.ZMax, T_PCB, RIBBON[1], RIBBON[0], bend, rise, x_out, plate.Shape.BoundBox.XMax))
 assert abs(bracket.Shape.BoundBox.ZMin - plate.Shape.BoundBox.ZMax) < 1e-6 and fibre_lens.Shape.BoundBox.XMin > pcb.BoundBox.XMax, "the bracket stands on the plate; the fibre side is clear of the board"
 print("chip top z %.2f, board top z %.2f, cooler z %.2f..%.2f, plate top z %.2f" % (chip.Shape.BoundBox.ZMax, T_PCB, z_tec, z_carrier, -STANDOFF))
+
+# the fibre side touches nothing of the chip board, of what is mounted in its notch, or of what holds it up
+fixed = list(zip(chip_labels, solids)) + [(o.Name, o.Shape) for o in [carrier, tec, chip, die, ferrule, pedestal] + spacers]
+hits = ["%s / %s" % (o.Name, l) for o in optics for l, s in fixed if o.Shape.BoundBox.intersect(s.BoundBox) and o.Shape.common(s).Volume > 1e-6]
+assert not hits, "connector clashes: " + ", ".join(hits)
 
 # the controller: header pins may enter sockets, nothing else may touch; every socket stands on a header
 def near(a, b):

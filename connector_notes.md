@@ -28,14 +28,15 @@ How this design brings the five ports to connectors a partner can plug into. Com
 | Gap | 0.5 mm of air; the two halves do not touch | |
 | Fibre-side lens plate | 0.69 mm thick, on the face of the ferrule | 0.35 mm east of the board edge |
 | Ribbon ferrule | standard 12-fibre ferrule, 250 µm pitch; the ports take positions 4 to 8; guide pins point away from the chip | held to the base plate (holder not drawn) |
-| Ribbon | 55 mm over a 50 mm distance: it bows up 10 mm at a 37 mm bend radius | free |
-| Plug and bulkhead adaptor | angled multi-fibre push-on, single-mode | on a bracket on the base plate, 116 mm east of the chip board |
+| Ribbon | 83 mm over an 80 mm distance: held in line at both ends, it bows up 10 mm with a bend radius of 33 mm at the tightest points (ordinary single-mode ribbon: 30 mm) | free |
+| Plug and bulkhead adaptor | angled multi-fibre push-on, single-mode | on a bracket on the base plate, 146 mm east of the chip board |
 | Breakout cable | 12 single-fibre connectors; fibre n on leg n if straight-through | outside |
 
 - **Force path.** A cable pushed into the adaptor loads the bracket and the base plate. The ribbon has slack
   and carries no push to the ferrule, the lens plate or the cooled carrier.
 - **Legs.** 4 and 5: alignment loop (light sent into 4 comes back on 5). 6: transmitter 1. 7: receiver.
-  8: transmitter 2. A reversed (key-up to key-up) cable gives 13 minus these numbers.
+  8: transmitter 2. This holds if ferrule position 1 (the south end) is fibre 1 of the plug and the breakout
+  cable is straight-through; a reversed (key-up to key-up) cable gives 13 minus these numbers.
 - **Not settled.** How the ferrule with its lens plate is held and aligned to the chip-side array (the
   sideways tolerance of the mated pair is 19 µm for 1 dB, from `connector_sim.py`); the sizes of plug,
   adaptor and bracket, which are recalled from catalogue parts; whether the ferrule face must be angled to

@@ -122,7 +122,7 @@ interference-checked by `pcb/assembly.py`). The controller's sockets rest on the
 puts its bottom face 7.1 mm above the chip board's bottom (from the two KiCad connector models: header
 body 1.0 mm, socket 4.49 mm; not checked against a part's drawing). Two 5.5 mm spacers on the shared
 holes and four posts from the base plate at the controller's corners hold it; the base plate is
-272 x 136 mm: it carries both boards and, 116 mm east of the chip board, the bracket of the optical
+302 x 136 mm: it carries both boards and, 146 mm east of the chip board, the bracket of the optical
 connector. Every header pin is inside its socket and nothing else touches; the check
 fails if the controller is lowered, so it does look.
 

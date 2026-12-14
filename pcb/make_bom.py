@@ -28,7 +28,7 @@ OFF_BOARD = [  # mounted with the chip, not placed on the board itself
 ]
 
 groups = {}
-with open(os.path.join(HERE, "fab", "picdemo01-pos.csv"), newline="") as f:
+with open(os.path.join(HERE, "fab", "picdemo02-pos.csv"), newline="") as f:
     for row in csv.DictReader(f):
         groups.setdefault(row["Val"], []).append(row["Ref"])
 with open(os.path.join(HERE, "bom.csv"), "w", newline="") as f:

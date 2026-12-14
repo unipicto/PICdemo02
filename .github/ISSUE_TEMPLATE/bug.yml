@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: input
     id: file
-    attributes: {label: Which file or figure, placeholder: "e.g. pcb/picdemo01.kicad_pcb, results/summary.md, link_sim.py"}
+    attributes: {label: Which file or figure, placeholder: "e.g. pcb/picdemo02.kicad_pcb, results/summary.md, link_sim.py"}
     validations: {required: true}
   - type: textarea
     id: found

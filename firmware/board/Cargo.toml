@@ -1,13 +1,13 @@
 [package]
-name = "picdemo01-board"
-version = "0.1.0"
+name = "picdemo02-board"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
-description = "PICdemo02 controller firmware for the board's STM32G474: pins, converters, serial ports and the network port around picdemo01-control"
+description = "PICdemo02 controller firmware for the board's STM32G474: pins, converters, serial ports and the network port around picdemo02-control"
 publish = false
 
 [dependencies]
-picdemo01-control = { path = ".." }
+picdemo02-control = { path = ".." }
 embassy-stm32 = { version = "0.6", features = ["stm32g474ce", "single-bank", "memory-x", "time-driver-any", "unstable-pac", "exti"] }
 embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread"] }
 embassy-time = { version = "0.5", features = ["tick-hz-32_768"] }

@@ -5,7 +5,7 @@
 //! A model of the line card (`CardModel`: card fitted, module in, light on) sits on the bus, so `link` answers too.
 //!   `readings <cmd|net> <8 read-out codes> <cooler pin volts>` -> `reply <the line `read` gives>`
 //!   `tick <ntc> <supply_mv> [1: network-write jumper fitted]` -> `out <state> <tec_on> <en_vq> <tec_set> <16 set-point codes>`, after one 10 ms step
-use picdemo01_control::{at_once, parse, write_link, write_readings, CardModel, Command, Controller, Inputs, Link, LinkStatus, Source, BOARD};
+use picdemo02_control::{at_once, parse, write_link, write_readings, CardModel, Command, Controller, Inputs, Link, LinkStatus, Source, BOARD};
 use std::io::{self, BufRead, Write};
 
 fn main() {

@@ -104,7 +104,7 @@ def run(name, signal_wires, wrap=False, all_grounds=False):
         metal.AddBox([X_W + 50, Y1 - 50, -H_ALN], [X_E - 50, Y1 - 50, 0], priority=10)
     port2 = fdtd.AddLumpedPort(2, 50, [-40, Y_CHIP, 0], [40, Y_CHIP + 36, 0], "y", excite=0, priority=5)
 
-    path = os.path.join(tempfile.gettempdir(), "picdemo01_" + name)
+    path = os.path.join(tempfile.gettempdir(), "picdemo02_" + name)
     cells = np.prod([len(mesh.GetLines(d)) for d in "xyz"])
     print("%s: %d cells" % (name, cells), flush=True)
     if not (os.environ.get("FIELDCHECK_REUSE") and os.path.isdir(path)):       # set it to redo only the post-processing
@@ -140,7 +140,7 @@ def line():
         metal.AddBox([s * 1500, Y0, -H_FR4], [s * 1500, 4000, 0], priority=10)
     port1 = fdtd.AddMSLPort(1, metal, [-165, Y0, 0], [165, -1500, -H_FR4], "y", "z", excite=-1, FeedShift=1000, MeasPlaneShift=3000, priority=10)
     port2 = fdtd.AddMSLPort(2, metal, [-165, 4000, 0], [165, -1500, -H_FR4], "y", "z", MeasPlaneShift=3000, priority=10)
-    path = os.path.join(tempfile.gettempdir(), "picdemo01_line")
+    path = os.path.join(tempfile.gettempdir(), "picdemo02_line")
     fdtd.Run(path, cleanup=True, verbose=0)
     f = np.linspace(1e9, F_MAX, 200)
     port1.ReadUIData(path, f)

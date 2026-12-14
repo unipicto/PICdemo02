@@ -1,6 +1,6 @@
 """Short portrait video for social media (1080 x 1920, 24 fps, captions, no sound) from the project's own figures.
 
-    python images/make_video.py  ->  images/_build/picdemo01_video.mp4
+    python images/make_video.py  ->  images/_build/picdemo02_video.mp4
 
 Needs ffmpeg on the PATH and the chip animation frames from images/render_chip.py
 (`blender ... -- images/_build/chipframes/f frames 1080 720 96`). Numbers in the captions are read from
@@ -128,7 +128,7 @@ def main():
         ("Open on GitHub", "github.com/unipicto/PICdemo02. Code MIT, hardware CERN-OHL-P-2.0, documents CC BY 4.0. A simulated design: not yet fabricated or measured.",
          load("images/chip_3d.png", False, (0, 0.2, 1, 0.9)), 4),
     ]
-    out = os.path.join(BUILD, "picdemo01_video.mp4")
+    out = os.path.join(BUILD, "picdemo02_video.mp4")
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     enc = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (W, H), "-r", str(FPS), "-i", "-",
                             "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], stdin=subprocess.PIPE)

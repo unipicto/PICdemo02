@@ -101,7 +101,9 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 ## The layout, plainly
 
 - Routed by Freerouting 2.6, a free autorouter, through `autoroute.py`. No two runs give the same board;
-  the committed board is one run. Runs took between 3 and 95 minutes.
+  the committed board is one run. Runs took between 3 and 95 minutes. The committed one is the second of two
+  made on 2026-12-14 for the project's new name: the first left a 0.4 mm track stub with a free end on the 5 V
+  net (one warning in the rule check) and was thrown away.
 - Checked by KiCad (`drc.rpt`): 0 violations, 0 unconnected items, 0 differences between schematic and
   board, 0 warnings.
 - Inner layers are a ground plane and a 3.3 V plane. Every surface pad on those nets has its own via or
@@ -115,8 +117,8 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
   face that runs to a 10 µF capacitor, and the switch pins run out as fingers into a 0.8 mm bar to the
   inductor.
 - After routing, `autoroute.py` widens supply tracks in 2 mm pieces as far as the rule check allows and
-  `relay.py` re-lays or pours every stretch still under 0.5 mm. On the committed run it re-laid 11 mm,
-  added 6 pours and found a wide path for every stretch.
+  `relay.py` re-lays or pours every stretch still under 0.5 mm. On the committed run it re-laid 5 mm,
+  added 4 pours and found a wide path for every stretch.
 - By default the router necks a track down to 75 % of its width at a fine-pitch pin: 0.11 mm here, under
   the 0.15 mm minimum. Brought up to the minimum afterwards, such exits ended 0.12 to 0.13 mm from the
   neighbouring pin (four rev B runs in a row, one to four places each). `autoroute.py` now sets the
@@ -124,7 +126,7 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 - The router stores its options in a profile and reads them back on the next run. `autoroute.py` gives it
   a profile folder of its own (`_dl/freerouting/profile`; this redirection works on Windows only), so a
   run depends on the script alone, and switches its usage statistics off.
-- Known flaws of the silkscreen, to fix at the next routing run: the first letters of "BOOTSEL" and
+- Known flaws of the silkscreen, still there (the last routing run changed the name only): the first letters of "BOOTSEL" and
   "PROBE RESET" lie under the button bodies; the Ethernet module has no outline, only the two socket
   strips and the "<JACK ETHERNET" mark, and no 3D body, so neither the pictures nor the clash check show
   it; the RADIO header is drawn fitted and listed in the placement file although the parts list says not
@@ -253,12 +255,12 @@ direct cable does. `ip` on any port shows the address.
 Without the module that part ends at start-up and the rest runs on.
 It also drives the line card's enable pin and reads the card's two-wire bus (PA15, PB9; 100 kHz) every 0.2 s in
 a task of its own: each transfer gives up after 20 ms, so an empty header cannot hold the control step.
-Built: `firmware/picdemo01-controller.hex`, 108 kB of the 512 kB flash. Never run on a board.
+Built: `firmware/picdemo02-controller.hex`, 108 kB of the 512 kB flash. Never run on a board.
 
 - Build: `rustup target add thumbv7em-none-eabihf`, then `cargo build --release` in `firmware/board/`.
   `./build.sh controller` also writes the hex file (needs `rustup component add llvm-tools`).
 - Flash through the on-board probe with a tool that speaks its protocol, for example
-  `probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo01-controller.hex`.
+  `probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo02-controller.hex`.
 - From memory, to check against the data sheets at bring-up: the set-point frame in `dac_frame`, the
   read-out converter's channel command (0xC000 + channel x 0x400, result one frame later), SPI mode 1
   for both, and the read-out converter left at its reset range (±10.24 V).

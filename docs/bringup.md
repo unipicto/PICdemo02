@@ -6,7 +6,7 @@ estimate, not derived from a file here: replace it with your assembly house's ow
 "802.3" are the 10GBASE-ER figures held in `demo_params.py`; several of those are recalled values that
 still need checking against the standard's text.
 
-The controller firmware (`firmware/picdemo01-controller.hex`) is built but has never run on a board:
+The controller firmware (`firmware/picdemo02-controller.hex`) is built but has never run on a board:
 expect to find faults in it at B8 to B13. `read` gives the photodiode currents
 (MON for step C2), the thermistor node, the bias read-backs and the cooler current.
 
@@ -54,7 +54,7 @@ Supply: 12 V, current limit 0.5 A for these steps. All voltages against GND.
 | B5 | VQA, VQB, VQC with nothing enabled. | Each below 0.1 V (the rails are off until the firmware enables them). | `controller/circuit.py` (`EN_VQ` pulled down) |
 | B6 | Cooler output pins with nothing enabled. | Below 10 mV between TEC+ and TEC−. | `controller/circuit.py` (`TEC_ON` pulled down) |
 | B7 | Load the debug probe: hold BOOTSEL, press and release PROBE RESET, release BOOTSEL; a storage drive appears on the "USB DEBUG" port; copy the probe firmware file onto it. | The probe's blue LED lights; the PC lists a debug probe and a serial port. | `docs/controller.md` |
-| B8 | Flash `firmware/picdemo01-controller.hex` through the probe; open the serial port at 115 200 baud. | `status` answers `Off`. | `firmware/` |
+| B8 | Flash `firmware/picdemo02-controller.hex` through the probe; open the serial port at 115 200 baud. | `status` answers `Off`. | `firmware/` |
 | B9 | With a 10 kΩ resistor in place of the thermistor, a 2.2 Ω, 5 W resistor in place of the cooler and the fifth position of the cooler header linked to ground (as the chip board does; without the link the controller takes the stand-in front end's settings, 0.4 A and a 45 °C target, and stays in `Cooling`): `start`. | State goes to `Cooling`, then `Running` after 2 s; resistor current below 0.2 A; VQA, VQB, VQC rise to 4.9 to 5.1 V. | `firmware/src/lib.rs` |
 | B10 | Each current source into a dummy load (a silicon diode in series with 10 Ω from the source pin to GND): set 10 %, 50 % and 100 % of full scale. | Measured current within ±2 % of the set value ±0.2 mA. | `controller/channels.csv`; tolerance: judgement (1 % resistors) |
 | B11 | Hardware current bound: set full scale, then short the 10 Ω of the dummy load. | Current never above 135 % of full scale (203 mA, 68 mA, 27 mA). | `controller/circuit.py` |

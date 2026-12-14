@@ -61,7 +61,7 @@ SYMBOLS = {
 
 def symbol_file():
     """The two chips as plain boxes, in the form KiCad's own libraries have (controller/kisym.py reads both)."""
-    font, out = "(effects (font (size 1.27 1.27)))", ['(kicad_symbol_lib\n\t(version 20231120)\n\t(generator "picdemo01")']
+    font, out = "(effects (font (size 1.27 1.27)))", ['(kicad_symbol_lib\n\t(version 20231120)\n\t(generator "picdemo02")']
     for name, (left, right) in SYMBOLS.items():
         half, top = 15.24, 2.54 * (max(len(left), len(right)) // 2 + 1)
         pins = ['(pin %s line (at %.2f %.2f %d) (length 2.54) (name "%s" %s) (number "%d" %s))'

@@ -10,7 +10,7 @@ To be released as 0.2.0, the first version of PICdemo02. PICdemo02 continues PIC
 (https://github.com/unipicto/PICdemo01); the entries for 0.1.1 and earlier below are PICdemo01's.
 
 ### Changed
-- Project name PICdemo02: titles, links, citation, the controller's USB name and its network host name (`picdemo02`).
+- Project name PICdemo02: titles, links, citation, the controller's USB name and its network host name (`picdemo02`); chip board files `pcb/picdemo02.*`, firmware image `firmware/picdemo02-controller.hex`, crates `picdemo02-control` and `picdemo02-board` at 0.2.0; the name on every board's silkscreen and title block. All four boards regenerated, the controller routed again.
 
 ### Added
 - `SECURITY.md`: scope, supported versions and private reporting through GitHub.

@@ -54,7 +54,7 @@ def material(name, color, metallic=0.0, rough=0.5, transmission=0.0, ior=1.45):
     return m
 
 
-import_glb("picdemo01", (0, 0, 0))
+import_glb("picdemo02", (0, 0, 0))
 
 def stadium(name, root, x0, x1, yc, zc, width, height, mat):
     """A USB-C shell: stadium profile in y-z, extruded along x (mm, in the board's drill-origin frame)."""

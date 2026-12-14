@@ -10,7 +10,7 @@ import pcbnew
 HERE = os.path.dirname(os.path.abspath(__file__))
 DX = 34.0                                                 # the controller is drawn this far to the right of the chip board (make_board.py)
 mm = pcbnew.ToMM
-chip = pcbnew.LoadBoard(os.path.join(HERE, "..", "pcb", "picdemo01.kicad_pcb"))
+chip = pcbnew.LoadBoard(os.path.join(HERE, "..", "pcb", "picdemo02.kicad_pcb"))
 ctl = pcbnew.LoadBoard(os.path.join(HERE, "controller.kicad_pcb"))
 under = {(round(mm(p.GetPosition().x), 2), round(mm(p.GetPosition().y), 2)): p for p in chip.GetPads()}
 short = lambda p: p.GetNetname().split("/")[-1]

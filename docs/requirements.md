@@ -33,7 +33,7 @@ with secondary sources and which are recalled; none has yet been read from the s
 | ID | Requirement | Met by | Verified by | Status |
 |---|---|---|---|---|
 | C1 | Layout free of shorts; tracks off waveguides except the one declared crossing | `inp_blocks.py` | `klayout_check.py` (exits 1 otherwise) | checked |
-| C2 | Chip board passes its rule check | `pcb/make_board.py`, `pcb/picdemo01.kicad_dru` | KiCad rule check, 0 violations; CI | checked |
+| C2 | Chip board passes its rule check | `pcb/make_board.py`, `pcb/picdemo02.kicad_dru` | KiCad rule check, 0 violations; CI | checked |
 | C3 | RF bond path: loss at most 1 dB, reflection at most -10 dB to 7.7 GHz | 11 ground wires, short RF wires | `results/bond_transition.txt`: 0.65 dB, -10.7 dB; one hop, run not fully settled | simulated, marginal |
 | C4 | Wire bonds short enough for 25 µm gold wire (about 2.5 mm, workshop practice), loops below 0.2 mm | carrier and finger layout | `pcb/bonds.csv`; DC wires 1.9 to 2.4 mm | simulated, at the limit |
 | C5 | Chip held at 25 °C by a cooler of 3 W at 30 K | cooler, AlN carrier, thermistor on the carrier | `thermal_sim.py` (`results/thermal.txt`): 0.61 W into the cooler at the demo currents, 1.58 W at full scale, amplifier die included; cooler current 0.30 A and 0.62 A of 1.5 A | simulated: the cooler has margin; the driven sections run warmer than 25 °C (below) |

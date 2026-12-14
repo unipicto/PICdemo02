@@ -1,6 +1,6 @@
 [package]
-name = "picdemo01-control"
-version = "0.1.0"
+name = "picdemo02-control"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 description = "Control logic of the PICdemo02 controller board: sequencing, limits and faults, independent of the hardware"

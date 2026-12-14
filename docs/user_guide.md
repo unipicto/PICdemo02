@@ -136,7 +136,7 @@ and set the values again.
 | Carrier temperature | 25 °C target, ±0.1 K window, fault at about 45 °C |
 | Network | Ethernet, 10/100 Mbit/s, on a plug-in module at the west edge (jack outwards, as marked); address from DHCP or link-local, TCP port 5025, one client |
 | Cooler | up to 1.5 A with the chip board on the five-wire cooler cable; 0.4 A with a four-wire cable, no cable or the stand-in front end |
-| Firmware | `firmware/picdemo01-controller.hex`; flash with `probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo01-controller.hex` |
+| Firmware | `firmware/picdemo02-controller.hex`; flash with `probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo02-controller.hex` |
 
 Not given yet, because nothing has been measured: power consumption, warm-up time, optical output power,
 wavelength. `results/summary.md` holds the simulated values.

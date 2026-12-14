@@ -76,8 +76,8 @@ start-up and the fault response before it runs on a board.
    temperature band, cooler current.
 4. Only then build and flash:
    ```
-   ./build.sh controller        # tests again, then writes firmware/picdemo01-controller.hex
-   probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo01-controller.hex
+   ./build.sh controller        # tests again, then writes firmware/picdemo02-controller.hex
+   probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo02-controller.hex
    ```
 5. On the board, compare `read` and `status` over the same sequence with the twin's table.
 

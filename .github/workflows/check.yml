@@ -42,7 +42,7 @@ jobs:
       # the committed boards must pass the rule checks; the schematic must agree with its board
       - run: kicad-cli sch erc --severity-all --exit-code-violations -o /tmp/erc.rpt controller/controller.kicad_sch
       - run: kicad-cli sch erc --severity-all --exit-code-violations -o /tmp/erc_l.rpt linecard/linecard.kicad_sch
-      - run: kicad-cli pcb drc --severity-all --exit-code-violations -o /tmp/drc.rpt pcb/picdemo01.kicad_pcb
+      - run: kicad-cli pcb drc --severity-all --exit-code-violations -o /tmp/drc.rpt pcb/picdemo02.kicad_pcb
       - run: kicad-cli pcb drc --severity-all --schematic-parity --exit-code-violations -o /tmp/drc_c.rpt controller/controller.kicad_pcb
       - run: kicad-cli pcb drc --severity-all --exit-code-violations -o /tmp/drc_s.rpt standin/standin.kicad_pcb
       - run: kicad-cli pcb drc --severity-all --schematic-parity --exit-code-violations -o /tmp/drc_l.rpt linecard/linecard.kicad_pcb

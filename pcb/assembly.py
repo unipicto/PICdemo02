@@ -4,7 +4,7 @@ the controller board from KiCad plugged on top.
 Run with FreeCAD's command-line Python:  "<FreeCAD>/bin/freecadcmd" pcb/assembly.py
   -> pcb/assembly.step and pcb/assembly.FCStd
 
-Coordinates are those of pcb/picdemo01.step: mm, origin at the board's south-west
+Coordinates are those of pcb/picdemo02.step: mm, origin at the board's south-west
 corner, board bottom at z = 0. The added parts are plain blocks at nominal size; they
 show fit and stack height, they are not manufacturing models.
 """
@@ -39,8 +39,8 @@ HEADER_BODY, SOCKET = 1.0, 4.49                          # 1.27 mm header plasti
 SHARED_HOLES = ((13.0, 42.0), (13.0, 18.0))              # M3 holes through both boards
 CTL_CORNERS = ((-96.5, -31.5), (-5.5, -31.5), (-96.5, 91.5), (-5.5, 91.5))
 
-doc = FreeCAD.newDocument("picdemo01")
-Import.insert(os.path.join(HERE, "picdemo01.step"), doc.Name)
+doc = FreeCAD.newDocument("picdemo02")
+Import.insert(os.path.join(HERE, "picdemo02.step"), doc.Name)
 doc.recompute()
 
 

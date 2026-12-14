@@ -1,6 +1,6 @@
 //! PICdemo02 controller firmware for the board's STM32G474CET6 (controller rev B).
 //!
-//! Everything that decides what may switch on lives in `picdemo01-control` and is tested on a PC.
+//! Everything that decides what may switch on lives in `picdemo02-control` and is tested on a PC.
 //! This file only moves numbers: thermistor and supply readings in, converter codes and enable pins out,
 //! the line card's enable pin and its two-wire bus,
 //! and text commands from two serial ports (the board's own USB port and the debug probe's serial
@@ -27,7 +27,7 @@ use embassy_time::{Duration, Ticker};
 use embassy_usb::class::cdc_acm::{CdcAcmClass, State};
 use embedded_io_async::{Read, Write};
 use panic_halt as _;
-use picdemo01_control as ctl;
+use picdemo02_control as ctl;
 
 bind_interrupts!(struct Irqs {
     USB_LP => usb::InterruptHandler<peripherals::USB>;

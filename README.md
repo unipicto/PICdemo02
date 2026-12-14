@@ -35,7 +35,7 @@ What is finished and what is not:
 | Controller circuit and schematic | complete, checked against each other |
 | Controller board layout (rev B, with a network port) | autorouted, every connection made, rule check at zero, supply paths measured, fabrication files exported; **not reviewed by a person** |
 | Line card rev A (10 Gb/s data path) | circuit, schematic and board generated; fast lines laid by rule; rule check with schematic comparison at zero; **never built, not reviewed by a person** |
-| Firmware | control logic with tests on a PC; program for the processor built (`firmware/picdemo01-controller.hex`), **never run on a board** |
+| Firmware | control logic with tests on a PC; program for the processor built (`firmware/picdemo02-controller.hex`), **never run on a board** |
 | Digital twin | firmware control logic in the loop with board and chip models: start-up, cooling, lasers on, a fault; board-level model values assumed |
 | Bring-up and test procedure | written, never run |
 

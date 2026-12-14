@@ -48,7 +48,7 @@ ax.plot([], [], color="#1a1a1a", lw=0.7, label="one wire")
 ax.legend(loc="upper left", fontsize=8, frameon=False)
 ax.set_aspect("equal"); ax.set_xlim(-3700, 7300); ax.set_ylim(-2900, 5700)
 ax.set_xlabel("x, um (chip coordinates)"); ax.set_ylabel("y, um")
-ax.set_title("PICdemo01 bond diagram: %d bond positions, numbers = row in pcb/bonds.csv; 25 um gold wire; wedge on the pad first, then on the lower surface" % len(bonds), fontsize=10)
+ax.set_title("PICdemo02 bond diagram: %d bond positions, numbers = row in pcb/bonds.csv; 25 um gold wire; wedge on the pad first, then on the lower surface" % len(bonds), fontsize=10)
 os.makedirs(os.path.join(HERE, "drawings"), exist_ok=True)
 for ext in ("pdf", "png"):
     fig.savefig(os.path.join(HERE, "drawings", "bond_diagram." + ext), dpi=200, bbox_inches="tight")

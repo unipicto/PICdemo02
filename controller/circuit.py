@@ -12,7 +12,7 @@ import csv
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHIP_BOARD = os.path.join(HERE, "..", "pcb", "picdemo01.kicad_pcb")
+CHIP_BOARD = os.path.join(HERE, "..", "pcb", "picdemo02.kicad_pcb")
 FOOTPRINTS = os.environ.get("KICAD10_FOOTPRINT_DIR", r"C:\Program Files\KiCad\10.0\share\kicad\footprints")
 
 R, C, L_ = "Device:R", "Device:C", "Device:L"

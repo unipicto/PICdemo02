@@ -48,6 +48,7 @@ One command per line, lower case. Replies are one line.
 | `clear` | Leaves a fault for `Off` and sets every value back to zero: set them again on purpose | `ok` |
 | `set <name> <value>` | Sets a current (mA) or a bias (V, negative). Takes effect while running, at the ramp rate | `ok`, or `refused: unknown channel`, `refused: above full scale`, `refused: wrong sign` |
 | `read` | All read-out inputs and the cooler current; values at most 10 ms old | see below |
+| `link` | Controller rev B: the line card's module, retimer and driver | see below |
 | `ip` | Controller rev B: the network port's address | `<address> port 5025`, or `no address yet: no module or no cable` |
 | anything else | | `?` |
 
@@ -83,6 +84,33 @@ MON 1.000 mA, MONb 0.000 mA, PD2 0.000 mA, PD3 0.000 mA, PD4 0.000 mA, NTC 1.250
 | `NTC` | thermistor node: 1.25 V at 25 °C, lower is hotter (10 kΩ thermistor, B about 3950) |
 | `MZT2`, `MZT2b` | modulator bias read-back, V; reads about 1 % low (input divider, not corrected) |
 | `ITEC` | cooler current, A; positive out of TEC+ |
+
+### `link`
+
+Controller rev B with the line card (`linecard/`) on the LINE CARD header. One line, read from the card's bus
+at most 0.2 s ago:
+
+```
+module: in, light yes, fault no, 35.0 C, tx 0.500 mW, rx 0.250 mW; to chip: lock, eye 0.62 UI 250 mV; from chip: lock, eye 0.62 UI 250 mV; driver on
+```
+
+| Field | Meaning |
+|---|---|
+| `module: in` / `none` | a pluggable module is in the cage |
+| `light yes` / `no` | the module receives light from its fibre |
+| `fault` | the module reports a transmitter fault |
+| `35.0 C, tx, rx` | the module's own temperature, transmitted and received optical power. `no diagnostics`: the module does not offer them in calibrated units |
+| `to chip` | data from the module toward the modulator: the retimer is locked to it, and the eye it sees, as a share of the bit period (UI) and in mV |
+| `from chip` | the same for data from the chip's receiver toward the module |
+| `driver` | `off`: the controller does not enable the card. `waiting`: its supply is rising. `on`: set up, checked and released. `no answer`: enabled for 2 s and still not set up |
+
+Other answers: `no line card` (nothing answers on the header), `retimer: no answer`.
+
+The card switches on by itself, last of all: in `Running`, once every set value has been reached. The modulator's
+bias is one of them, so set `MZT1` before `start`: the firmware waits for the value it was given and cannot know
+whether a bias of zero was meant. `stop` or any fault takes the card's enable away with everything else. A locked eye is not an error
+count: for the error ratio use the partner equipment's frame counters or an error detector
+([application note 4](app_notes.md)).
 
 ### Faults
 
@@ -139,7 +167,7 @@ python twin.py --serve --jumper                   # as a board with its NET jump
 python tools/picdemo.py localhost:5025 li GAIN 0 120 5
 ```
 
-- **Without the NET jumper** a network client can use `status`, `read` and `stop` only. Anyone on the network
+- **Without the NET jumper** a network client can use `status`, `read`, `link` and `stop` only. Anyone on the network
   can watch, and can switch off, but cannot switch a laser on.
 - **With the jumper** every command works. A client that starts or sets anything must then send a command at
   least every 10 s, on the same connection. If it goes away, the board switches everything off with

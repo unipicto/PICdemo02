@@ -7,6 +7,8 @@
 //! Order: reset -> everything off -> `start` -> cooler on at zero current -> temperature held inside
 //! the window for `settle_ms` -> quiet rails on -> currents ramp to their set values.
 //! Any fault: all converter outputs to zero, quiet rails off, cooler off, until `clear`.
+//! The line card (the 10 Gb/s data path) is enabled last, once every output has reached its set value, and loses
+//! its enable with everything else.
 //!
 //! Commands from the network port may only read and stop until a jumper on the board is fitted. With it, a
 //! network client that starts or sets anything must keep talking, or everything goes off.
@@ -82,10 +84,13 @@ pub struct Outputs {
     pub en_vq: bool,
     pub tec_on: bool,
     pub tec_set: u16,
+    /// Enable of the line card: the supply of its modulator driver. On once every converter output has reached its
+    /// set value (the modulator's bias is one of them: the swing must not come first), then until stop or a fault.
+    pub lc_en: bool,
 }
 
 impl Outputs {
-    pub const OFF: Outputs = Outputs { dac: [0; 16], en_vq: false, tec_on: false, tec_set: TEC_CENTRE };
+    pub const OFF: Outputs = Outputs { dac: [0; 16], en_vq: false, tec_on: false, tec_set: TEC_CENTRE, lc_en: false };
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -271,7 +276,7 @@ impl Controller {
         self.net_fed = false;
     }
 
-    /// Carries out a command and gives its one-line reply (`read` is answered by the caller, which has the readings).
+    /// Carries out a command and gives its one-line reply (`read` and `link` are answered by the caller, which has the readings).
     pub fn reply(&mut self, cmd: Command, source: Source) -> &'static str {
         let network = source == Source::Network;
         if network {
@@ -294,7 +299,7 @@ impl Controller {
             }
             Command::Stop => self.stop(),
             Command::Clear => self.clear(),
-            Command::Read => {}
+            Command::Read | Command::Link => {}
             Command::Set(name, value) => match self.set(name, value) {
                 Ok(()) => self.net_armed |= network && matches!(self.state, State::Cooling | State::Running),
                 Err(Refused::UnknownChannel) => return "refused: unknown channel",
@@ -351,6 +356,7 @@ impl Controller {
                 for (now, want) in self.out.dac.iter_mut().zip(self.target) {
                     *now = if *now < want { now.saturating_add(step).min(want) } else { now.saturating_sub(step).max(want) };
                 }
+                self.out.lc_en |= self.out.dac == self.target;
             }
             _ => {}
         }
@@ -366,10 +372,12 @@ pub enum Command<'a> {
     Status,
     /// All read-out inputs and the cooler current, in physical units.
     Read,
+    /// The line card: module, retimer lock and eye, driver.
+    Link,
     Set(&'a str, f32),
 }
 
-/// One text line from the host: `start`, `stop`, `clear`, `status`, `set GAIN 80` (mA), `set MZT1 -3.5` (V).
+/// One text line from the host: `start`, `stop`, `clear`, `status`, `read`, `link`, `set GAIN 80` (mA), `set MZT1 -3.5` (V).
 pub fn parse(line: &str) -> Option<Command<'_>> {
     let mut words = line.split_ascii_whitespace();
     let command = match (words.next()?, words.next(), words.next()) {
@@ -378,6 +386,7 @@ pub fn parse(line: &str) -> Option<Command<'_>> {
         ("clear", None, _) => Command::Clear,
         ("status", None, _) => Command::Status,
         ("read", None, _) => Command::Read,
+        ("link", None, _) => Command::Link,
         ("set", Some(name), Some(value)) => Command::Set(name, value.parse().ok().filter(|v: &f32| v.is_finite())?),
         _ => return None,
     };
@@ -402,6 +411,287 @@ pub fn write_readings(w: &mut impl core::fmt::Write, codes: &[u16; 8], itec_volt
         }
     }
     write!(w, "ITEC {:.3} A", (itec_volts - 1.5) / 0.4)
+}
+
+// --- line card: the 10 Gb/s data path, on its own two-wire bus ------------------------------------------------------
+
+/// Bus addresses and expander pins of the line card, from `linecard/bus.csv` (written by `linecard/circuit.py`).
+pub mod card {
+    include!(concat!(env!("OUT_DIR"), "/card.rs"));
+}
+
+/// Driver register 13: single-ended output on OUT+ (TXMODE, bit 6). Without it the part drives both outputs.
+pub const DRIVER_MODE: u8 = 0x40;
+/// Driver register 12, output amplitude: 255 is the most, at least 2.0 V into 50 ohm by the data sheet.
+/// Unverified on hardware: a lower swing needs the code from the data sheet's figure 16.
+pub const DRIVER_SWING: u8 = 0xFF;
+/// The driver's supply rises slowly (its regulator's noise filter). No answer after this long is reported.
+pub const DRIVER_WAIT_MS: u32 = 2_000;
+// The retimer's output amplitude is never written: its reset value, 0.6 V, is inside the limit of the driver's
+// input and of the module's (linecard/circuit.py asserts both).
+
+/// The card's two-wire bus as the logic needs it: write `out`, then read `into` when it is not empty.
+/// Err: the device did not answer.
+#[allow(async_fn_in_trait)]
+pub trait Bus {
+    async fn transfer(&mut self, addr: u8, out: &[u8], into: &mut [u8]) -> Result<(), ()>;
+}
+
+async fn get(bus: &mut impl Bus, addr: u8, register: u8) -> Option<u8> {
+    let mut b = [0];
+    bus.transfer(addr, &[register], &mut b).await.ok().map(|_| b[0])
+}
+
+async fn put(bus: &mut impl Bus, addr: u8, register: u8, value: u8) -> bool {
+    bus.transfer(addr, &[register, value], &mut []).await.is_ok()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Driver {
+    /// The controller does not enable the card.
+    #[default]
+    Off,
+    /// Enabled; its supply is rising or its registers were just written.
+    Waiting,
+    /// Enabled for longer than `DRIVER_WAIT_MS` and still not set up.
+    NoAnswer,
+    /// Registers read back as written; the driver and the module's transmitter are released.
+    On,
+}
+
+/// One direction of the retimer: locked to the data, and the eye it sees (width in 1/64 of a bit, height in 3.125 mV).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Eye {
+    pub lock: bool,
+    pub width: u8,
+    pub height: u8,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LinkStatus {
+    /// The card's expander answers.
+    pub card: bool,
+    /// Expander inputs, bits as in `card`.
+    pub pins: u8,
+    /// Retimer channel A (module to chip) and B (chip to module). None: the retimer does not answer.
+    pub eyes: Option<[Eye; 2]>,
+    /// Module temperature in 1/256 degC, transmit and receive power in 0.1 uW. None: no module, or no diagnostics.
+    pub module: Option<(i16, u16, u16)>,
+    pub driver: Driver,
+}
+
+/// What the card needs remembered between two rounds on its bus.
+pub struct Link {
+    waited_ms: u32,
+}
+
+impl Link {
+    pub const fn new() -> Self {
+        Link { waited_ms: 0 }
+    }
+
+    /// One round on the card's bus, a few times a second. `enable` is the controller's `lc_en`, already on its pin:
+    /// that pin alone takes the driver's supply away, so nothing here is needed to switch off.
+    ///
+    /// Switching on: the driver's registers are written, read back on the next round, and only then are the driver's
+    /// disable pin and the module's transmit-disable pin pulled low. Those two expander pins are only ever pulled
+    /// low or let go (resistors hold them high): the output bit is cleared before the pin becomes an output.
+    pub async fn poll(&mut self, bus: &mut impl Bus, enable: bool, dt_ms: u32) -> LinkStatus {
+        let mut s = LinkStatus::default();
+        let Some(pins) = get(bus, card::EXPANDER, 0).await else {
+            self.waited_ms = 0;
+            return s;
+        };
+        (s.card, s.pins) = (true, pins);
+
+        let mut set_up = false;
+        if enable {
+            self.waited_ms = self.waited_ms.saturating_add(dt_ms);
+            if get(bus, card::DRIVER, 13).await == Some(DRIVER_MODE) && get(bus, card::DRIVER, 12).await == Some(DRIVER_SWING) {
+                set_up = true;
+            } else if get(bus, card::DRIVER, 0).await.is_some_and(|v| v & 1 == 1) {
+                // powered and enabled (register 0 bit 0, set at reset): its registers are at their reset values
+                let _ = put(bus, card::DRIVER, 13, DRIVER_MODE).await && put(bus, card::DRIVER, 12, DRIVER_SWING).await;
+            }
+        } else {
+            self.waited_ms = 0;
+        }
+        let both = card::TX_DISABLE | card::DRV_DIS;
+        // expander register 1: output levels; register 3: 1 = input (its reset value), 0 = output
+        let released = set_up && put(bus, card::EXPANDER, 1, !both).await && put(bus, card::EXPANDER, 3, !both).await;
+        if !released {
+            put(bus, card::EXPANDER, 3, 0xFF).await;
+        }
+        s.driver = match (enable, released) {
+            (false, _) => Driver::Off,
+            (true, true) => Driver::On,
+            (true, false) if self.waited_ms > DRIVER_WAIT_MS => Driver::NoAnswer,
+            (true, false) => Driver::Waiting,
+        };
+
+        // Retimer: register 0xFF picks the channel (4: A, 5: B); channel register 2 bit 4 is lock, 0x27 and 0x28 the eye.
+        let mut eyes = [Eye::default(); 2];
+        let mut answers = true;
+        for (channel, eye) in eyes.iter_mut().enumerate() {
+            answers = answers && put(bus, card::RETIMER, 0xFF, 4 | channel as u8).await;
+            let status = if answers { get(bus, card::RETIMER, 0x02).await } else { None };
+            let Some(status) = status else {
+                answers = false;
+                break;
+            };
+            eye.lock = status & 0x10 != 0;
+            if eye.lock {
+                eye.width = get(bus, card::RETIMER, 0x27).await.unwrap_or(0);
+                eye.height = get(bus, card::RETIMER, 0x28).await.unwrap_or(0);
+            }
+        }
+        s.eyes = answers.then_some(eyes);
+
+        // Module (SFF-8472): byte 92 at the first address says whether it has diagnostics (bit 6) in calibrated
+        // units (bit 5) readable without an address change (bit 2). Then temperature, transmit and receive power
+        // are bytes 96-97, 102-103 and 104-105 at the second address.
+        if pins & card::MOD_ABS == 0 && get(bus, card::MODULE, 92).await.is_some_and(|kind| kind & 0x64 == 0x60) {
+            let mut d = [0u8; 10];
+            if bus.transfer(card::MODULE_DIAGNOSTICS, &[96], &mut d).await.is_ok() {
+                s.module = Some((i16::from_be_bytes([d[0], d[1]]), u16::from_be_bytes([d[6], d[7]]), u16::from_be_bytes([d[8], d[9]])));
+            }
+        }
+        s
+    }
+}
+
+/// One line for `link`: the module, both directions of the retimer, the driver.
+pub fn write_link(w: &mut impl core::fmt::Write, s: &LinkStatus) -> core::fmt::Result {
+    if !s.card {
+        return w.write_str("no line card");
+    }
+    let yes = |b: bool| if b { "yes" } else { "no" };
+    if s.pins & card::MOD_ABS != 0 {
+        w.write_str("module: none")?;
+    } else {
+        write!(w, "module: in, light {}, fault {}", yes(s.pins & card::RX_LOS == 0), yes(s.pins & card::TX_FAULT != 0))?;
+        match s.module {
+            Some((t, tx, rx)) => write!(w, ", {:.1} C, tx {:.3} mW, rx {:.3} mW", t as f32 / 256.0, tx as f32 / 10_000.0, rx as f32 / 10_000.0)?,
+            None => w.write_str(", no diagnostics")?,
+        }
+    }
+    match s.eyes {
+        None => w.write_str("; retimer: no answer")?,
+        Some(eyes) => {
+            for (name, eye) in ["to chip", "from chip"].iter().zip(eyes) {
+                if eye.lock {
+                    write!(w, "; {name}: lock, eye {:.2} UI {:.0} mV", eye.width as f32 / 64.0, eye.height as f32 * 3.125)?;
+                } else {
+                    write!(w, "; {name}: no lock")?;
+                }
+            }
+        }
+    }
+    write!(w, "; driver {}", match s.driver {
+        Driver::Off => "off",
+        Driver::Waiting => "waiting",
+        Driver::NoAnswer => "no answer",
+        Driver::On => "on",
+    })
+}
+
+/// A model of the card's bus devices, for the tests and the digital twin. It answers at once.
+pub struct CardModel {
+    /// The card is on the cable.
+    pub fitted: bool,
+    /// A module is in the cage.
+    pub module: bool,
+    /// Light at the module and data at both retimer inputs.
+    pub light: bool,
+    /// Writes to the expander's output register fail.
+    pub output_stuck: bool,
+    powered: bool,
+    /// Expander registers 0 to 3.
+    pub expander: [u8; 4],
+    /// Driver registers 0 to 13.
+    pub driver: [u8; 14],
+    channel: u8,
+    /// An expander pin with a pull-up was driven high at some time: must stay false.
+    pub drove_high: bool,
+}
+
+impl CardModel {
+    pub const fn new() -> Self {
+        CardModel { fitted: true, module: true, light: true, output_stuck: false, powered: false, expander: [0, 0xFF, 0, 0xFF], driver: [0; 14], channel: 0, drove_high: false }
+    }
+
+    /// The enable pin: the driver's supply. Its registers start from their reset values each time.
+    pub fn power(&mut self, on: bool) {
+        if on && !self.powered {
+            self.driver = [0x41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        }
+        self.powered = on;
+    }
+
+    /// Pins the expander pulls low.
+    pub fn pulled_low(&self) -> u8 {
+        !self.expander[3] & !self.expander[1]
+    }
+
+    fn pins(&self) -> u8 {
+        let mut pins = 0xFF & !card::TX_FAULT; // resistors hold every other pin high
+        if self.module {
+            pins &= !card::MOD_ABS;
+            if self.light {
+                pins &= !card::RX_LOS;
+            }
+        }
+        pins & !self.pulled_low()
+    }
+}
+
+impl Bus for CardModel {
+    async fn transfer(&mut self, addr: u8, out: &[u8], into: &mut [u8]) -> Result<(), ()> {
+        if !self.fitted {
+            return Err(());
+        }
+        let (register, write) = (out[0] as usize, out.get(1).copied());
+        match addr {
+            card::EXPANDER => {
+                if let Some(value) = write {
+                    if register == 1 && self.output_stuck {
+                        return Err(());
+                    }
+                    self.expander[register] = value;
+                    self.drove_high |= !self.expander[3] & self.expander[1] & (card::TX_DISABLE | card::DRV_DIS) != 0;
+                }
+                self.expander[0] = self.pins();
+                into.iter_mut().for_each(|b| *b = self.expander[register]);
+            }
+            card::DRIVER if self.powered => {
+                if let Some(value) = write {
+                    self.driver[register] = value;
+                }
+                into.iter_mut().for_each(|b| *b = self.driver[register]);
+            }
+            card::RETIMER => match (register, write) {
+                (0xFF, Some(value)) => self.channel = value,
+                (0x02, None) => into[0] = if self.light { 0x18 } else { 0 },
+                (0x27, None) => into[0] = 40, // 40/64 of a bit
+                (0x28, None) => into[0] = 80, // 250 mV
+                _ => return Err(()),
+            },
+            card::MODULE if self.module && register == 92 => into[0] = 0x68,
+            // 35.0 degC, 3.3 V, 6 mA, 0.5 mW out, 0.25 mW in
+            card::MODULE_DIAGNOSTICS if self.module && register == 96 => into.copy_from_slice(&[0x23, 0, 0x80, 0xE8, 0x0B, 0xB8, 0x13, 0x88, 0x09, 0xC4][..into.len()]),
+            _ => return Err(()),
+        }
+        Ok(())
+    }
+}
+
+/// Runs a future that never waits (the card model answers at once): for the tests and the digital twin.
+pub fn at_once<F: core::future::Future>(f: F) -> F::Output {
+    let mut f = core::pin::pin!(f);
+    match f.as_mut().poll(&mut core::task::Context::from_waker(core::task::Waker::noop())) {
+        core::task::Poll::Ready(v) => v,
+        core::task::Poll::Pending => panic!("the future waited"),
+    }
 }
 
 #[cfg(test)]
@@ -620,7 +910,7 @@ mod tests {
             for _ in 0..500 {
                 c.tick(&GOOD, 10);
             }
-            assert!(c.outputs().dac[1] > 0);
+            assert!(c.outputs().dac[1] > 0 && c.outputs().lc_en);
             assert_eq!(*c.tick(&bad, 10), Outputs::OFF, "{fault:?}");
             assert_eq!(c.state(), State::Fault(fault));
             c.start();
@@ -677,9 +967,104 @@ mod tests {
     }
 
     #[test]
+    fn the_line_card_is_enabled_after_the_ramp_and_stays_on_while_a_value_is_swept() {
+        let mut c = Controller::new(CFG);
+        c.set("MZT1", -3.0).unwrap();
+        c.start();
+        let mut ticks_running_before = 0;
+        for _ in 0..1000 {
+            let out = *c.tick(&GOOD, 10);
+            let arrived = BIAS.iter().all(|ch| out.dac[ch.index] == c.target[ch.index]) && c.state() == State::Running;
+            assert!(!out.lc_en || arrived, "the swing must not come before the modulator bias");
+            ticks_running_before += (c.state() == State::Running && !out.lc_en) as u32;
+        }
+        assert!(c.outputs().lc_en && ticks_running_before > 10, "{ticks_running_before}");
+        c.set("MZT1", -5.0).unwrap();
+        for _ in 0..300 {
+            assert!(c.tick(&GOOD, 10).lc_en, "a sweep must not switch the driver's supply");
+        }
+        c.stop();
+        assert!(!c.tick(&GOOD, 10).lc_en);
+    }
+
+    /// The card model with its enable pin following `enable`, polled `rounds` times at 200 ms.
+    fn rounds(link: &mut Link, model: &mut CardModel, enable: bool, rounds: u32) -> LinkStatus {
+        model.power(enable);
+        let mut status = LinkStatus::default();
+        for _ in 0..rounds {
+            status = at_once(link.poll(model, enable, 200));
+            assert!(!model.drove_high, "an expander pin was driven high");
+        }
+        status
+    }
+
+    #[test]
+    fn the_driver_is_released_only_after_its_registers_read_back() {
+        let (mut link, mut model) = (Link::new(), CardModel::new());
+        let both = card::TX_DISABLE | card::DRV_DIS;
+        assert_eq!(rounds(&mut link, &mut model, false, 3).driver, Driver::Off);
+        assert_eq!((model.pulled_low(), model.expander[3]), (0, 0xFF));
+        // first round: registers written, nothing released yet
+        assert_eq!(rounds(&mut link, &mut model, true, 1).driver, Driver::Waiting);
+        assert_eq!((model.pulled_low(), model.driver[13], model.driver[12]), (0, DRIVER_MODE, DRIVER_SWING));
+        let on = rounds(&mut link, &mut model, true, 1);
+        assert_eq!((on.driver, model.pulled_low()), (Driver::On, both));
+        assert_eq!(rounds(&mut link, &mut model, true, 1).pins & both, 0, "the next round reads both pins low");
+        // the driver lost its supply and came back with reset registers: let go at once, set up again
+        model.power(false);
+        assert_eq!(rounds(&mut link, &mut model, true, 1).driver, Driver::Waiting);
+        assert_eq!(model.pulled_low(), 0);
+        assert_eq!(rounds(&mut link, &mut model, true, 2).driver, Driver::On);
+        // the controller takes the enable away
+        assert_eq!(rounds(&mut link, &mut model, false, 1).driver, Driver::Off);
+        assert_eq!((model.pulled_low(), model.expander[3]), (0, 0xFF));
+    }
+
+    #[test]
+    fn a_driver_that_never_answers_is_reported_and_nothing_is_released() {
+        let (mut link, mut model) = (Link::new(), CardModel::new());
+        for round in 0..20 {
+            let status = at_once(link.poll(&mut model, true, 200)); // enabled, but the model's supply stays off
+            assert_eq!(status.driver, if round < 10 { Driver::Waiting } else { Driver::NoAnswer }, "round {round}");
+            assert_eq!(model.pulled_low(), 0);
+        }
+        // an expander that refuses its output register must never get the two pins made outputs
+        let (mut link, mut model) = (Link::new(), CardModel::new());
+        model.output_stuck = true;
+        assert_ne!(rounds(&mut link, &mut model, true, 5).driver, Driver::On);
+        assert_eq!(model.expander[3], 0xFF);
+    }
+
+    #[test]
+    fn link_replies() {
+        let line = |s: &LinkStatus| {
+            let mut text = String::new();
+            write_link(&mut text, s).unwrap();
+            text
+        };
+        let (mut link, mut model) = (Link::new(), CardModel::new());
+        assert_eq!(line(&rounds(&mut link, &mut model, true, 2)),
+                   "module: in, light yes, fault no, 35.0 C, tx 0.500 mW, rx 0.250 mW; to chip: lock, eye 0.62 UI 250 mV; from chip: lock, eye 0.62 UI 250 mV; driver on");
+        model.light = false;
+        assert_eq!(line(&rounds(&mut link, &mut model, false, 1)),
+                   "module: in, light no, fault no, 35.0 C, tx 0.500 mW, rx 0.250 mW; to chip: no lock; from chip: no lock; driver off");
+        model.module = false;
+        assert_eq!(line(&rounds(&mut link, &mut model, false, 1)), "module: none; to chip: no lock; from chip: no lock; driver off");
+        model.fitted = false;
+        assert_eq!(line(&rounds(&mut link, &mut model, true, 1)), "no line card");
+        // board/src/main.rs keeps 254 bytes for a reply: every value at the end of its range
+        let eye = Eye { lock: true, width: 255, height: 255 };
+        let longest = line(&LinkStatus { card: true, pins: 0, eyes: Some([eye; 2]), module: Some((i16::MIN, 65535, 65535)), driver: Driver::NoAnswer });
+        println!("longest link reply: {} characters", longest.len());
+        assert!(longest.len() <= 254, "{longest}");
+        assert_eq!((card::EXPANDER, card::DRIVER, card::MODULE_DIAGNOSTICS), (0x20, 0x08, 0x51), "linecard/bus.csv");
+    }
+
+    #[test]
     fn commands() {
         assert_eq!(parse("start"), Some(Command::Start));
         assert_eq!(parse("read"), Some(Command::Read));
+        assert_eq!(parse("link"), Some(Command::Link));
         assert_eq!(parse(" set GAIN 80 \r\n"), Some(Command::Set("GAIN", 80.0)));
         assert_eq!(parse("set MZT1 -3.5"), Some(Command::Set("MZT1", -3.5)));
         for bad in ["", "set", "set GAIN", "set GAIN x", "set GAIN nan", "set GAIN 1 2", "start now", "reboot"] {

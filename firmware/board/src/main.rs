@@ -2,6 +2,7 @@
 //!
 //! Everything that decides what may switch on lives in `picdemo01-control` and is tested on a PC.
 //! This file only moves numbers: thermistor and supply readings in, converter codes and enable pins out,
+//! the line card's enable pin and its two-wire bus,
 //! and text commands from two serial ports (the board's own USB port and the debug probe's serial
 //! port) and from one network client to the controller. Pin names follow `controller/circuit.py`.
 #![no_std]
@@ -11,10 +12,11 @@ use core::cell::RefCell;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use embassy_executor::Spawner;
-use embassy_futures::join::join3;
+use embassy_futures::join::{join3, join4};
 use embassy_stm32::adc::{Adc, AdcConfig, SampleTime};
 use embassy_stm32::dac::{DacChannel, Value};
 use embassy_stm32::gpio::{Input, Level, Output, Pull, Speed};
+use embassy_stm32::i2c::{self, I2c};
 use embassy_stm32::spi::{self, Spi};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::usart::{self, BufferedUart};
@@ -33,15 +35,30 @@ bind_interrupts!(struct Irqs {
     DMA1_CHANNEL1 => embassy_stm32::dma::InterruptHandler<peripherals::DMA1_CH1>;
     DMA1_CHANNEL2 => embassy_stm32::dma::InterruptHandler<peripherals::DMA1_CH2>;
     EXTI9_5 => embassy_stm32::exti::InterruptHandler<embassy_stm32::interrupt::typelevel::EXTI9_5>;
+    I2C1_EV => i2c::EventInterruptHandler<peripherals::I2C1>;
+    I2C1_ER => i2c::ErrorInterruptHandler<peripherals::I2C1>;
+    DMA1_CHANNEL3 => embassy_stm32::dma::InterruptHandler<peripherals::DMA1_CH3>;
+    DMA1_CHANNEL4 => embassy_stm32::dma::InterruptHandler<peripherals::DMA1_CH4>;
 });
 
 const TICK_MS: u32 = 10;
 const NET_PORT: u16 = 5025;
+/// The line card's bus is read this often.
+const LINK_MS: u32 = 200;
 
 static CONTROLLER: Mutex<CriticalSectionRawMutex, RefCell<ctl::Controller>> = Mutex::new(RefCell::new(ctl::Controller::new(ctl::BOARD)));
 static HOST_SPOKE: AtomicBool = AtomicBool::new(false);
 /// Latest read-out converter codes, in input order, and the cooler driver's ITEC pin in volts.
 static READINGS: Mutex<CriticalSectionRawMutex, RefCell<([u16; 8], f32)>> = Mutex::new(RefCell::new(([0; 8], 1.5)));
+/// The line card as last read from its bus, and its enable as the controller last set it.
+static LINK: Mutex<CriticalSectionRawMutex, RefCell<ctl::LinkStatus>> = Mutex::new(RefCell::new(ctl::LinkStatus {
+    card: false,
+    pins: 0,
+    eyes: None,
+    module: None,
+    driver: ctl::Driver::Off,
+}));
+static LC_EN: AtomicBool = AtomicBool::new(false);
 /// The network port's address once it has one.
 static ADDRESS: Mutex<CriticalSectionRawMutex, RefCell<Option<[u8; 4]>>> = Mutex::new(RefCell::new(None));
 
@@ -72,12 +89,13 @@ fn answer(line: &[u8], source: ctl::Source, out: &mut Reply) {
         },
         Some(cmd) => {
             HOST_SPOKE.store(true, Ordering::Relaxed);
-            let read = cmd == ctl::Command::Read;
+            let (read, link) = (cmd == ctl::Command::Read, cmd == ctl::Command::Link);
             match CONTROLLER.lock(|c| c.borrow_mut().reply(cmd, source)) {
                 "ok" if read => {
                     let (codes, itec) = READINGS.lock(|r| *r.borrow());
                     ctl::write_readings(out, &codes, itec)
                 }
+                "ok" if link => ctl::write_link(out, &LINK.lock(|l| *l.borrow())),
                 reply => out.write_str(reply),
             }
         }
@@ -85,6 +103,17 @@ fn answer(line: &[u8], source: ctl::Source, out: &mut Reply) {
     };
     out.len = out.len.min(out.buf.len() - 2);
     let _ = out.write_str("\r\n");
+}
+
+/// The line card's two-wire bus. Every transfer waits (it never holds the control loop) and gives up after the
+/// peripheral's timeout, so an empty header or a stuck line only costs this task its turn.
+struct CardBus<'d>(I2c<'d, embassy_stm32::mode::Async, i2c::Master>);
+
+impl ctl::Bus for CardBus<'_> {
+    async fn transfer(&mut self, addr: u8, out: &[u8], into: &mut [u8]) -> Result<(), ()> {
+        let done = if into.is_empty() { self.0.write(addr, out).await } else { self.0.write_read(addr, out, into).await };
+        done.map_err(|_| ())
+    }
 }
 
 /// Collects bytes into lines; a line longer than the buffer is answered with "?".
@@ -172,8 +201,9 @@ async fn main(_spawner: Spawner) {
     let mut itec = p.PA0;
     let mut tec_lim = p.PF0;
     let net_write = Input::new(p.PC13, Pull::Up); // jumper fitted: low
-    // Line card and radio header: held off; nothing drives them yet.
-    let _held_off = (Output::new(p.PA8, Level::Low, Speed::Low), Output::new(p.PC14, Level::Low, Speed::Low));
+    // Line card enable: the controller decides (low at reset, and the board pulls it low). Radio header: held off.
+    let mut lc_en = Output::new(p.PA8, Level::Low, Speed::Low);
+    let _radio_off = Output::new(p.PC14, Level::Low, Speed::Low);
 
     let control = async {
         let mut ticker = Ticker::every(Duration::from_millis(TICK_MS as u64));
@@ -217,8 +247,26 @@ async fn main(_spawner: Spawner) {
             tec_set.set(Value::Bit12Right(out.tec_set));
             tec_on.set_level(out.tec_on.into());
             en_vq.set_level(out.en_vq.into());
+            lc_en.set_level(out.lc_en.into());
+            LC_EN.store(out.lc_en, Ordering::Relaxed);
             led_ok.set_level((state == ctl::State::Running).into());
             led_fault.set_level(matches!(state, ctl::State::Fault(_)).into());
+            ticker.next().await;
+        }
+    };
+
+    // The line card's bus (pull-ups on the board), read five times a second. The enable pin above switches the
+    // card's driver off by itself; this task only sets the card up and reads it.
+    let mut bus_config = i2c::Config::default();
+    bus_config.frequency = Hertz(100_000);
+    bus_config.timeout = Duration::from_millis(20);
+    let mut card = CardBus(I2c::new(p.I2C1, p.PA15, p.PB9, p.DMA1_CH3, p.DMA1_CH4, Irqs, bus_config));
+    let line_card = async {
+        let mut link = ctl::Link::new();
+        let mut ticker = Ticker::every(Duration::from_millis(LINK_MS as u64));
+        loop {
+            let status = link.poll(&mut card, LC_EN.load(Ordering::Relaxed), LINK_MS).await;
+            LINK.lock(|l| *l.borrow_mut() = status);
             ticker.next().await;
         }
     };
@@ -346,5 +394,5 @@ async fn main(_spawner: Spawner) {
         embassy_futures::join::join4(eth_runner.run(), net_runner.run(), serve, address).await;
     };
 
-    join3(control, probe_serial, join3(usb.run(), usb_serial, network)).await;
+    join3(control, probe_serial, join4(usb.run(), usb_serial, network, line_card)).await;
 }

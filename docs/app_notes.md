@@ -68,7 +68,7 @@ error detector <- DC block <- RX_P, RX_N <- chip receiver <------------------- f
 start-up and the fault response before it runs on a board.
 
 1. Edit `firmware/src/lib.rs`, for example the cooler loop gains `kp_256`, `ki_256` in `BOARD`.
-2. `cargo test` in `firmware/`: the 18 tests must still pass. They encode the safety order (nothing before
+2. `cargo test` in `firmware/`: the 22 tests must still pass. They encode the safety order (nothing before
    `start`, no current before the temperature holds, every fault switches everything off).
 3. `python twin.py`: the same code runs against the board and chip models through a scripted session
    (start-up from 30 °C, running, a thermistor fault, `clear`). Compare `results/twin.txt` and

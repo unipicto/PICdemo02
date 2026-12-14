@@ -207,5 +207,8 @@ if __name__ == "__main__":
         for net in p["pins"].values():
             nets[net] = nets.get(net, 0) + 1
     assert all(n in nets for group in FAST.values() for item in group for n in ([item] if isinstance(item, str) else item))
+    with open(os.path.join(HERE, "bus.csv"), "w", newline="\n") as f:      # firmware/build.rs reads it: one table for board and firmware
+        f.write("name,kind,value\n" + "".join("%s,address,%d\n" % (k.upper().replace(" ", "_"), v) for k, v in ADDRESS.items())
+                + "".join("%s,pin,%d\n" % (name, i) for i, name in enumerate(EXPANDER)))
     print("OK: %d parts, %d nets; 3.3 V %.2f V at %.2f of %.1f A, driver %.2f V; bus addresses %s"
           % (len(parts), len(nets), V_3V3, sum(LOAD_3V3.values()), BUCK_LIMIT, V_2V5, ", ".join("%s 0x%02x" % kv for kv in ADDRESS.items())))

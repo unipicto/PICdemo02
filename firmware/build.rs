@@ -20,4 +20,19 @@ fn main() {
                        /// Modulator bias: V (negative).\npub const BIAS: &[Channel] = &[\n{bias}];\n\
                        /// Read-out converter inputs, in channel order.\npub const READ: &[&str] = &[\n{read}];\n");
     fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("channels.rs"), out).unwrap();
+
+    // The line card's bus addresses and expander pins, from linecard/bus.csv, which linecard/circuit.py writes.
+    let csv = "../linecard/bus.csv";
+    println!("cargo:rerun-if-changed={csv}");
+    let text = fs::read_to_string(csv).expect("linecard/bus.csv: run linecard/circuit.py first");
+    let mut card = String::new();
+    for line in text.lines().skip(1) {
+        let f: Vec<&str> = line.trim().split(',').collect();
+        card += &match f[1] {
+            "address" => format!("/// Bus address, 7 bit.\npub const {}: u8 = {};\n", f[0], f[2]),
+            "pin" => format!("/// Expander pin, as a bit of its registers.\npub const {}: u8 = 1 << {};\n", f[0], f[2]),
+            other => panic!("unknown kind {other}"),
+        };
+    }
+    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("card.rs"), card).unwrap();
 }

@@ -2,6 +2,8 @@
 
 Firmware control logic (firmware/examples/twin.rs, board settings) in the loop with board and chip models
 (demo_params.py TWIN and P). Every board-level model value is assumed; see TWIN for each source.
+The `link` replies come from a fixed model of the line card's bus (module in, data on both inputs):
+they show when the driver is enabled, not the optics.
 
 | time (s) | command | reply |
 |---|---|---|
@@ -10,8 +12,11 @@ Firmware control logic (firmware/examples/twin.rs, board settings) in the loop w
 | 0.50 | `set MZT1 -3` | ok |
 | 1.00 | `start` | ok |
 | 1.00 | `status` | Cooling |
+| 1.00 | `link` | module: in, light yes, fault no, 35.0 C, tx 0.500 mW, rx 0.250 mW; to chip: lock, eye 0.62 UI 250 mV; from chip: lock, eye 0.62 UI 250 mV; driver off |
 | 20.00 | `status` | Running |
+| 20.00 | `link` | module: in, light yes, fault no, 35.0 C, tx 0.500 mW, rx 0.250 mW; to chip: lock, eye 0.62 UI 250 mV; from chip: lock, eye 0.62 UI 250 mV; driver on |
 | 27.00 | `status` | Fault(Thermistor) |
+| 27.00 | `link` | module: in, light yes, fault no, 35.0 C, tx 0.500 mW, rx 0.250 mW; to chip: lock, eye 0.62 UI 250 mV; from chip: lock, eye 0.62 UI 250 mV; driver off |
 | 28.00 | `clear` | ok |
 | 28.00 | `status` | Off |
 

@@ -23,7 +23,7 @@ The first outline was 70 x 70 mm. The circuit did not fit; the block grew to 98 
 | Negative rails | two charge pumps | about -11 V for the bias amplifiers, -3.3 V for the receive amplifier die |
 | Controller | 32-bit microcontroller (512 kB flash), USB-C "TARGET" | sequencing, limits, host commands |
 | Network port | plug-in Ethernet module on two socket strips, on its own serial bus; NET WRITE jumper | the same commands over TCP port 5025; read-only until the jumper is fitted |
-| Expansion headers | LINE CARD (12 V, two-wire bus, enable, interrupt); RADIO (serial port, not fitted) | the data-path card of the next step; a place for a certified radio module |
+| Expansion headers | LINE CARD (12 V, two-wire bus, enable, interrupt); RADIO (serial port, not fitted) | the line card (`linecard/`); a place for a certified radio module |
 | Programmer and debugger | second microcontroller with flash and crystal, USB-C "DEBUG", two buttons | debug access and a serial port to the controller, with nothing else to plug in |
 | Set-point converters | four 4-channel, 16-bit | 11 currents, 2 bias voltages |
 | Read-out converter | 8-channel, 16-bit | 5 photodiode currents, thermistor, 2 bias read-backs |
@@ -56,7 +56,9 @@ current source cannot exceed 135 % of its full scale whatever the converter says
   neither value refuses `start`. Reason: the same controller must also drive the small cooler of the
   stand-in front end, which 1.5 A would destroy (`standin/limits.py`).
 - **LINE CARD header** (2x4, 2.54 mm): 12 V and ground on two pins each, a two-wire bus with 4.7 kΩ pull-ups,
-  an enable (low at reset) and an interrupt. The card makes its own supplies from 12 V.
+  an enable (low at reset) and an interrupt. The card makes its own supplies from 12 V. The firmware raises the
+  enable only in `Running`, after every set value has been reached, and reads the card five times a second
+  (`link`). The interrupt pin is not used.
 - **RADIO header** (1x6, not fitted): 3.3 V, ground, a serial port and an enable. No firmware uses it. A
   2.4 GHz transmitter lies inside the receiver's band; check the 3.3 V budget before fitting a module.
 - The status lights and the two debug headers moved to the west edge beside the module, labelled. The
@@ -229,12 +231,15 @@ absorber pins (TERM, TERMb) to ground, both as the circuit intends. Heights are 
 
 ## Firmware (`firmware/`)
 
-`cargo test` runs 18 tests on a PC: everything off after reset and until `start`; the cooler is enabled
+`cargo test` runs 22 tests on a PC: everything off after reset and until `start`; the cooler is enabled
 at zero current, then regulates; no laser current before the temperature has held for the settle time;
 the rails come on one step before any current; currents ramp at a bounded rate; values beyond full scale
 or of the wrong sign are refused; every fault switches everything off, latches, and erases the set
 values; a silent host trips the watchdog when it is enabled; `read` reports in mA, V and A; the converter gain register is never
-written; a 200 000-step random walk never shows a converter code while the rails are off.
+written; a 200 000-step random walk never shows a converter code while the rails are off. Line card: its enable
+comes only after the modulator bias has arrived and survives a sweep; the driver and the module's transmitter
+are released only after the driver's registers read back; a driver that never answers is reported and nothing
+is released; the two expander pins with pull-ups are never driven high (checked against a model of the card's bus).
 
 `firmware/board/` is the program for the processor, built on the Embassy libraries. Every 10 ms it
 reads all eight read-out converter inputs (the thermistor is input 5, counting from 0), the cooler
@@ -246,7 +251,9 @@ step. The network part asks for an address by DHCP under the name `picdemo01`; w
 for 10 s it takes a link-local address (169.254.x.y from the processor's serial number), as a PC on a
 direct cable does. `ip` on any port shows the address.
 Without the module that part ends at start-up and the rest runs on.
-Built: `firmware/picdemo01-controller.hex`, 99 kB of the 512 kB flash. Never run on a board.
+It also drives the line card's enable pin and reads the card's two-wire bus (PA15, PB9; 100 kHz) every 0.2 s in
+a task of its own: each transfer gives up after 20 ms, so an empty header cannot hold the control step.
+Built: `firmware/picdemo01-controller.hex`, 108 kB of the 512 kB flash. Never run on a board.
 
 - Build: `rustup target add thumbv7em-none-eabihf`, then `cargo build --release` in `firmware/board/`.
   `./build.sh controller` also writes the hex file (needs `rustup component add llvm-tools`).
@@ -263,6 +270,11 @@ Built: `firmware/picdemo01-controller.hex`, 99 kB of the 512 kB flash. Never run
   the end of its range). The USB port declares itself as a self-powered serial device with an interface
   association, which current Windows, Linux and macOS serve with their built-in driver. Not tried
   with a host: a reply still in flight when the terminal closes is delivered when it opens again.
+- `link` answers one line about the line card (see the user guide). From the data sheets, not tried: the driver's
+  registers 12 and 13 (amplitude at its maximum, at least 2.0 V; single-ended output), the retimer's lock and
+  eye registers, the expander's register order, the module's diagnostics (SFF-8472 bytes 92 and 96 to 105). The
+  driver's amplitude code for a swing below the maximum is only in a figure of its data sheet: read it there
+  at bring-up. The longest `link` reply is 157 characters.
 - `read` answers one line: the five photodiode currents in mA, the thermistor node and the two bias
   read-backs in V, and the cooler current in A (positive out of TEC+), for example
   `MON 1.000 mA, MONb 0.000 mA, PD2 0.000 mA, PD3 0.000 mA, PD4 0.000 mA, NTC 1.250 V, MZT2 -4.000 V, MZT2b -4.000 V, ITEC 0.050 A`.

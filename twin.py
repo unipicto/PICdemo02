@@ -11,7 +11,8 @@ Scenario: set values, start, cool from ambient to 25 degC, lasers on, the thermi
 
     python twin.py   ->  results/twin.png, results/twin.csv, results/twin.txt
     python twin.py --serve [port] [--jumper]   ->  the firmware and these models in real time behind a TCP port of
-        this computer (5025), answering as the board's network port will: `python tools/picdemo.py localhost:5025 status`.
+        this computer (5025), answering as the board's network port will: `python tools/picdemo.py localhost:5025 status`
+        (`link` too: a model of the line card with a module in it sits on the firmware half's bus).
         Without --jumper it only reads and stops, like a board without its network-write jumper.
 """
 import csv
@@ -31,8 +32,8 @@ OUT = os.path.join(HERE, "results")
 T = {k: v[0] for k, v in TWIN.items()}
 DT = 0.010
 STEPS = 3000
-SCRIPT = {50: ["set GAIN 80", "set SOA 60", "set MZT1 -3"], 100: ["start", "status"], 2000: ["status"],
-          2700: ["status"], 2800: ["clear", "status"]}
+SCRIPT = {50: ["set GAIN 80", "set SOA 60", "set MZT1 -3"], 100: ["start", "status", "link"], 2000: ["status", "link"],
+          2700: ["status", "link"], 2800: ["clear", "status"]}        # link: the line card, a model inside the firmware half
 LOOSE = range(2500, 2700)                     # thermistor disconnected
 LASER, SOA = "GAIN", "SOA"
 
@@ -186,7 +187,9 @@ def main():
 
     lines = ["# Digital twin run (twin.py)", "",
              "Firmware control logic (firmware/examples/twin.rs, board settings) in the loop with board and chip models",
-             "(demo_params.py TWIN and P). Every board-level model value is assumed; see TWIN for each source.", "",
+             "(demo_params.py TWIN and P). Every board-level model value is assumed; see TWIN for each source.",
+             "The `link` replies come from a fixed model of the line card's bus (module in, data on both inputs):",
+             "they show when the driver is enabled, not the optics.", "",
              "| time (s) | command | reply |", "|---|---|---|"]
     lines += ["| %.2f | `%s` | %s |" % r for r in replies]
     lines += ["", "| Result | Value |", "|---|---|",

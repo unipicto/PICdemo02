@@ -1,0 +1,12 @@
+name,kind,value
+DRIVER,address,8
+RETIMER,address,24
+EXPANDER,address,32
+MODULE,address,80
+MODULE_DIAGNOSTICS,address,81
+TX_FAULT,pin,0
+RX_LOS,pin,1
+MOD_ABS,pin,2
+TX_DISABLE,pin,3
+RT_LOS,pin,4
+DRV_DIS,pin,5

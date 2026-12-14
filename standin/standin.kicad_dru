@@ -1,0 +1,4 @@
+(version 1)
+(rule "edge-launch connector pads"
+  (condition "A.memberOfFootprint('J*') && A.Type == 'Pad' && A.Pad_Type == 'SMD'")
+  (constraint edge_clearance (min 0mm)))

@@ -43,6 +43,7 @@ jobs:
       - run: kicad-cli sch erc --severity-all --exit-code-violations -o /tmp/erc.rpt controller/controller.kicad_sch
       - run: kicad-cli pcb drc --severity-all --exit-code-violations -o /tmp/drc.rpt pcb/picdemo01.kicad_pcb
       - run: kicad-cli pcb drc --severity-all --schematic-parity --exit-code-violations -o /tmp/drc_c.rpt controller/controller.kicad_pcb
+      - run: kicad-cli pcb drc --severity-all --exit-code-violations -o /tmp/drc_s.rpt standin/standin.kicad_pcb
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: reports, path: /tmp/*.rpt}

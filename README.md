@@ -154,6 +154,7 @@ The USB-C sockets in the 3D views are plain stand-in shells: KiCad's library has
 | `pcb/bond_diagram.py` | Bond diagram for the wire bonder |
 | `pcb/make_bom.py` | Parts list of the chip board, `pcb/bom.csv` (the controller's is `controller/bom.csv`) |
 | `pcb/bond_fieldcheck.py` | 3D field solution of board line, bond wires and carrier line |
+| `standin/` | Stand-in front end: a board with a catalogue transmitter and receiver in place of the chip, and the limits that protect them (`limits.py`) |
 | `controller/` | Controller board: circuit as data, generated schematic, placement and routing script, circuit simulation (`spice_check.py`) |
 | `firmware/` | Control logic and its tests; `board/`: the program for the controller's processor |
 | `build.sh` | Rebuilds everything in order |
@@ -213,6 +214,7 @@ Every figure and table is written by a script in this repository; none is drawn 
 | `results/bond_transition.*` | `pcb/bond_fieldcheck.py` | `fields` |
 | `results/current_source.png`, `spice.txt` | `controller/spice_check.py` | `controller` |
 | `pcb/` board, carrier, bond list, drawings, fabrication files | `pcb/make_board.py`, `make_carrier.py`, `bond_diagram.py`, `make_bom.py` | `board` |
+| `standin/` board, parts list, drawings, fabrication files | `standin/make_board.py`, `limits.py` | `standin` (board with `ROUTE=1`) |
 | `controller/` schematic, board, fabrication files | `controller/make_schematic.py`, `make_board.py`, `autoroute.py` | `controller` (board with `ROUTE=1`) |
 | `images/stack_*.png`, `chip_3d.png`, `block_diagram.png`, `hero.png`, `social_preview.png`, video | `images/render_stack.py`, `render_chip.py`, `chip_post.py`, `make_figures.py`, `make_video.py` | `images` |
 

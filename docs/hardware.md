@@ -151,6 +151,41 @@ Limits of rev C, stated plainly:
 - `pcb/assembly.f3d` and `pcb/drawings/fusion_assembly.png` still show rev A.
 - The stacked-board pictures in `images/` show controller rev A and chip board rev B: no network module, a four-position cooler header.
 
+## Stand-in front end, rev A (`standin/`)
+
+A second board with the chip board's outline, headers, holes and jacks, so the same controller plugs on and the
+same cables fit. In place of the chip it carries two catalogue parts: a cooled 10 Gb/s transmitter (laser with
+electro-absorption modulator, cooler, thermistor and monitor photodiode in one can) and a receiver with its
+amplifier. It exists so that the controller, the firmware, the network port and a 10 Gb/s data path can be
+used with real light before any chip is made. Nothing of it is built.
+
+| Controller signal | On the stand-in board |
+|---|---|
+| Laser current source 1 (`GAIN`) | 27 Ω, 1 W in series, then the laser |
+| Modulator bias 1 (`MZT1`), read-back (`MZT2`) | divider and a two-transistor follower to -3.3 V; through a ferrite bead and 4.7 µH to the modulator; read back through 1 kΩ |
+| `RF_in` jack | 50 Ω line, 100 nF, modulator |
+| Cooler header | cooler and, through 12 kΩ, the thermistor; the limit link stays open, so the controller holds 0.4 A |
+| Monitor read-out (`MON`) | the transmitter's monitor photodiode |
+| -3.3 V pin (`VEE`) | the receiver's supply, behind a ferrite bead: the receiver sits between ground and -3.3 V |
+| Read-out `PD2` | the receiver's signal-strength pin |
+| `RX_P`, `RX_N` jacks | the receiver's two outputs, 100 nF each, equal 50 Ω lines |
+
+- **Generated** by `standin/make_board.py`: it reads headers, holes and jacks from the chip board file, takes
+  the four limiting resistors from `standin/limits.py`, lays the three 10 Gb/s lines by rule and leaves the
+  slow nets to the router. KiCad's rule check finds 0 violations and nothing unconnected.
+- **The two optical parts** solder by their flexible circuits to pad rows at the east edge and lie beyond it.
+  The transmitter's pad table is from its outline drawing; the receiver's pad order is from the labels on its
+  drawing. Which way round each flex lies was not readable from either sheet: the board's legend names the
+  pads in order, to be compared with the part in hand before soldering. The positions of the transmitter's
+  two side pads are read off its drawing and may be off by a few tenths of a millimetre.
+- **Not drawn:** the cradle that holds the two bodies on the base plate. The receiver's body is at -3.3 V
+  and must be insulated from it.
+- **Not simulated:** the bias feed at the modulator and the receiver's ground return (its ground pads reach
+  the board's ground only through two 100 nF capacitors). Both shape the eye at 10 Gb/s.
+- **Not single-fault safe:** a shorted follower puts -3.3 V on a modulator rated for -2.5 V.
+
+`standin/bom.csv` lists the parts; fabrication files are in `standin/fab/`, drawings in `standin/drawings/`.
+
 ## Free CAD tools
 
 - **Board:** KiCad. It is free and open, has an impedance calculator and length tuning

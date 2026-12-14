@@ -3,6 +3,7 @@
 #   ./build.sh chip    chip layout, its checks, the link simulation and the digital twin (needs Nazca in .venv, KLayout, cargo)
 #   ./build.sh board   board, carrier, bond list, fabrication files, drawings, 3D (needs KiCad 10, KLayout, FreeCAD)
 #   ./build.sh controller   controller schematic and its check, firmware tests (needs KiCad 10, cargo); add ROUTE=1 to place and route the board (about 12 minutes)
+#   ./build.sh standin      stand-in front end board: limits, rule check, fabrication files, drawings (needs KiCad 10); add ROUTE=1 to place and route it again (20 seconds)
 #   ./build.sh images       stacked-board renders, 3D chip view, block diagram, hero, social preview and the portrait video (needs KiCad, FreeCAD, Blender, ffmpeg; about 7 minutes)
 #   ./build.sh fem          heat in chip and carrier, waveguide modes and bends, modulator capacitance (femwell, scikit-fem, gmsh in .venv; about 15 minutes)
 #   ./build.sh fields       3D field check of the bond transition (needs openEMS, see pcb/bond_fieldcheck.py; about 10 minutes)
@@ -71,6 +72,24 @@ if [ "${1:-}" = controller ]; then
     (cd controller && "$KICAD/kicad-cli" pcb export step -o controller.step --subst-models --force --drill-origin controller.kicad_pcb > /dev/null)
     (cd controller && "$KICAD/kicad-cli" pcb export pdf -o drawings/placement.pdf -l "Edge.Cuts,F.SilkS,F.Fab,B.Fab" --mode-single --black-and-white --include-border-title --scale 1.5 controller.kicad_pcb > /dev/null)
   fi
+fi
+if [ "${1:-}" = standin ]; then
+  sb() { (cd standin && "$KICAD/kicad-cli" "$@" > /dev/null); }
+  "$KICAD/python" standin/limits.py | tail -1
+  if [ "${ROUTE:-}" = 1 ]; then      # needs FREEROUTING_JAR and JAVA or the copies in _dl/freerouting; a different routing every run
+    "$KICAD/python" standin/make_board.py | tail -1
+    "$KICAD/python" standin/make_board.py route | tail -2
+  fi
+  sb pcb drc --severity-all --all-track-errors --exit-code-violations -o drc.rpt standin.kicad_pcb
+  sb pcb export gerbers -o fab/ --use-drill-file-origin -l "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,F.SilkS,B.SilkS,Edge.Cuts" standin.kicad_pcb
+  sb pcb export drill -o fab/ --format excellon --excellon-separate-th --drill-origin plot --generate-map --map-format pdf standin.kicad_pcb
+  sb pcb export pos -o fab/standin-pos.csv --format csv --units mm --use-drill-file-origin standin.kicad_pcb
+  sb pcb export pdf -o drawings/fabrication.pdf -l "Edge.Cuts,Dwgs.User,F.Fab" --mode-single --black-and-white --include-border-title standin.kicad_pcb
+  sb pcb export pdf -o drawings/assembly.pdf -l "Edge.Cuts,F.SilkS,F.Fab,F.Mask" --mode-single --black-and-white --include-border-title --sketch-pads-on-fab-layers standin.kicad_pcb
+  sb pcb export step -o standin.step --subst-models --force --drill-origin standin.kicad_pcb
+  sb pcb render --side top -w 1700 -h 2400 -o drawings/render_top.png standin.kicad_pcb
+  sb pcb render --side bottom -w 1700 -h 2400 -o drawings/render_bottom.png standin.kicad_pcb
+  echo "build OK: standin"; exit 0
 fi
 if [ "${1:-}" = images ]; then
   mkdir -p images/_build

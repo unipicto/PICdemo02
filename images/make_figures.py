@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 INK, MUTED = "#1f2328", "#59636e"
 C = {"pc": ("#f4f5f7", "#6e7781"), "ctl": ("#eaf1fb", "#2f6db5"), "chip": ("#e8f5ef", "#23845f"),
-     "opt": ("#fdf1e9", "#c0622a"), "twin": ("#f2edfa", "#6a4fa3")}
+     "opt": ("#fdf1e9", "#c0622a"), "twin": ("#f2edfa", "#6a4fa3"), "data": ("#fbeaee", "#b03a57")}
 plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": INK})
 
 
@@ -36,18 +36,18 @@ def arrow(ax, a, b, color, label=None, both=False, ls="-", lw=2.0, off=(0, 1.2),
 
 
 def block_diagram(path):
-    fig = plt.figure(figsize=(16, 9.6), dpi=110)
-    ax = fig.add_axes((0, 0, 1, 1)); ax.set_xlim(0, 160); ax.set_ylim(0, 96); ax.axis("off")
+    fig = plt.figure(figsize=(16, 11.4), dpi=110)
+    ax = fig.add_axes((0, 0, 1, 1)); ax.set_xlim(0, 160); ax.set_ylim(-18, 96); ax.axis("off")
     ax.text(3, 92.5, "PICdemo01: system", fontsize=20, weight="bold", va="top")
-    ax.text(3, 87.6, "What runs where. Hardware above, the digital twin of the same control code below.", fontsize=12, color=MUTED, va="top")
+    ax.text(3, 87.6, "What runs where. Control above, the 10 Gb/s data path in the middle, the digital twin of the same control code below.", fontsize=12, color=MUTED, va="top")
 
-    box(ax, 3, 52, 21, 30, "pc", "Host PC", ["terminal, 115200 Bd:", "set · start · stop", "status · read · clear", "", "probe-rs: flash, debug"])
+    box(ax, 3, 52, 21, 30, "pc", "Host PC", ["terminal, 115200 Bd,", "or TCP port 5025:", "set · start · stop", "status · read · link", "", "probe-rs: flash, debug"])
 
     # controller board
     box(ax, 30, 31, 66, 53, "ctl", "Controller board", fill="#f7faff", title_size=13.5)
     ax.text(30 + 1.6, 31 + 53 - 5.4, "4 layers · 134 x 130 mm · autorouted, not yet reviewed", fontsize=10, color=MUTED, va="top")
     box(ax, 33, 64, 26, 12, "ctl", "Programmer / debugger", ["CMSIS-DAP + serial", "USB-C \"DEBUG\""], 11, 9.5)
-    box(ax, 33, 48, 26, 13.5, "ctl", "Processor", ["Rust, Embassy", "10 ms control loop", "USB-C \"TARGET\""], 11, 9.5)
+    box(ax, 33, 48, 26, 13.5, "ctl", "Processor", ["Rust, Embassy, 10 ms loop", "USB-C \"TARGET\"", "Ethernet module"], 11, 9.5)
     box(ax, 33, 34, 26, 11, "ctl", "Supplies", ["12 V in; quiet 5 V rails", "off until enabled"], 11, 9.5)
     box(ax, 63, 64, 30, 12, "ctl", "Set-point converters", ["4 x 4 ch, 16 bit"], 11, 9.5)
     box(ax, 63, 48, 30, 13.5, "ctl", "11 current sources", ["0-150 mA, bound at 135 %", "2 bias amps, 0 to -8.1 V"], 11, 9.5)
@@ -64,7 +64,7 @@ def block_diagram(path):
     box(ax, 136, 31, 21, 53, "opt", "Fibre link", ["(simulated)", "", "lens-array", "connector", "", "40 km", "single-mode", "fibre", "", "eye diagram,", "error ratio vs", "802.3 limits"], 13.5, 10.5)
 
     arrow(ax, (24, 70), (33, 70), C["ctl"][1], "USB-C", both=True)
-    arrow(ax, (24, 56), (33, 56), C["ctl"][1], "USB-C", both=True)
+    arrow(ax, (24, 56), (33, 56), C["ctl"][1], "USB-C, net", both=True)
     arrow(ax, (46, 64), (46, 61.5), C["ctl"][1], "SWD", off=(3.2, -1.2))
     arrow(ax, (59, 56), (63, 70), C["ctl"][1], both=False)
     arrow(ax, (59, 52), (63, 40), C["ctl"][1], both=True)
@@ -73,16 +73,33 @@ def block_diagram(path):
     arrow(ax, (104.5, 41), (93, 41), C["chip"][1], "PD, NTC", off=(0, 0.6))
     arrow(ax, (127.5, 64), (136, 64), C["opt"][1], "1550 nm", both=True, lw=3)
 
+    # line card: the data path, beside the control path
+    D = C["data"][1]
+    box(ax, 3, 10.5, 21, 18, "pc", "Ethernet partner", ["a switch, a PC,", "or a second set;", "10 Gb/s by fibre", "or copper cable"])
+    box(ax, 30, 10.5, 100, 18, "data", "Line card", fill="#fef8f9", title_size=13.5)
+    ax.text(30 + 24, 10.5 + 18 - 2.3, "4 layers · 84 x 44 mm · fast lines laid by rule · never built", fontsize=10, color=MUTED, va="top")
+    box(ax, 33, 13.5, 22, 9.5, "data", "Module cage", ["pluggable, no processor"], 11, 9.5)
+    box(ax, 61, 13.5, 24, 9.5, "data", "Retimer", ["2 channels, eye monitor"], 11, 9.5)
+    box(ax, 91, 13.5, 21, 9.5, "data", "Modulator driver", ["2 V into 50 ohm"], 11, 9.5)
+    arrow(ax, (24, 18.2), (33, 18.2), D, both=True, lw=3)
+    arrow(ax, (55, 18.2), (61, 18.2), D, both=True)
+    arrow(ax, (85, 18.2), (91, 18.2), D)
+    arrow(ax, (106, 23), (106, 31), D, "RF_in", off=(3.4, -1.6))
+    ax.plot([122, 122, 73], [31, 11.9, 11.9], color=D, lw=2.0)                           # from the chip's receiver, under the driver
+    arrow(ax, (73, 11.9), (73, 13.5), D)
+    ax.text(123.2, 21, "RX_P, RX_N", fontsize=9.5, color=D, rotation=90, ha="left", va="center")
+    arrow(ax, (40, 31), (40, 28.5), C["ctl"][1], "12 V, bus, enable", off=(8.6, -1.3))
+
     # digital twin
-    box(ax, 3, 3, 154, 23, "twin", "Digital twin", fill="#faf7fe", title_size=13.5)
-    box(ax, 6, 6, 42, 13.5, "twin", "Same control code", ["firmware/src/lib.rs on the PC", "(firmware/examples/twin.rs)"], 11, 9.5)
-    box(ax, 58, 6, 46, 13.5, "twin", "Board and chip models", ["converters, current sources, cooler,", "thermistor, laser, monitor photodiode"], 11, 9.5)
-    box(ax, 114, 6, 40, 13.5, "twin", "Link model", ["operating point -> eye,", "error ratio (link_sim.py)"], 11, 9.5)
-    arrow(ax, (48, 14), (58, 14), C["twin"][1], "set points", both=False, off=(0, 0.5), size=9)
-    arrow(ax, (58, 9.5), (48, 9.5), C["twin"][1], "readings", off=(0, 0.5), size=9)
-    arrow(ax, (104, 12.5), (114, 12.5), C["twin"][1])
-    ax.plot([33, 27, 27], [50, 50, 22], color=C["twin"][1], lw=1.6, ls=(0, (4, 3)))     # down the gap beside the board
-    arrow(ax, (27, 22), (27, 19.5), C["twin"][1], lw=1.6)
+    box(ax, 3, -15, 154, 23, "twin", "Digital twin", fill="#faf7fe", title_size=13.5)
+    box(ax, 6, -12, 42, 13.5, "twin", "Same control code", ["firmware/src/lib.rs on the PC", "(firmware/examples/twin.rs)"], 11, 9.5)
+    box(ax, 58, -12, 46, 13.5, "twin", "Board and chip models", ["converters, current sources, cooler, thermistor,", "laser, monitor photodiode, line card bus"], 11, 9.5)
+    box(ax, 114, -12, 40, 13.5, "twin", "Link model", ["operating point -> eye,", "error ratio (link_sim.py)"], 11, 9.5)
+    arrow(ax, (48, -4), (58, -4), C["twin"][1], "set points", both=False, off=(0, 0.5), size=9)
+    arrow(ax, (58, -8.5), (48, -8.5), C["twin"][1], "readings", off=(0, 0.5), size=9)
+    arrow(ax, (104, -5.5), (114, -5.5), C["twin"][1])
+    ax.plot([33, 27, 27], [50, 50, 4], color=C["twin"][1], lw=1.6, ls=(0, (4, 3)))     # down the gap beside the board
+    arrow(ax, (27, 4), (27, 1.5), C["twin"][1], lw=1.6)
     ax.text(26, 36, "same code", fontsize=9.5, color=C["twin"][1], rotation=90, ha="right", va="center")
     fig.savefig(path, facecolor="white")
     plt.close(fig)

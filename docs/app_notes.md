@@ -1,6 +1,6 @@
 # Application notes
 
-Three ways to use the evaluation set. None has been run on hardware yet: the expected values are the
+Five ways to use the evaluation set. None has been run on hardware yet: the expected values are the
 simulation's, on assumed device values (`results/summary.md`, `results/twin.txt`). Read the safety notice
 in `docs/user_guide.md` first. Connector names are the board's silkscreen labels.
 
@@ -83,3 +83,84 @@ start-up and the fault response before it runs on a board.
 
 The twin's board values are assumed (`demo_params.py` `TWIN`). Once a set has been measured, put the
 measured values there and the twin becomes a model of that set.
+
+## Note 4: Lock and eye of the 10 Gb/s path with no instruments
+
+**Goal:** see that data passes through the chip at 10.3125 Gb/s without a pattern generator, a driver
+amplifier or an error detector. The line card (`linecard/`) replaces all three for this purpose; it does not
+count errors.
+
+**Equipment:** line card on the controller's LINE CARD header (8-way ribbon cable); three coaxial cables; a
+50 ohm termination; a 10 Gb/s pluggable module in the cage and something that sends it 10 Gb/s Ethernet (a
+switch port or a PC's port: an idle Ethernet port sends continuously, which is all the retimer needs); an
+optical attenuator.
+
+```
+Ethernet port <-> module in the cage -> retimer A -> driver -> TX jack -> RF_in        RF_out -> 50 ohm
+                                                                 chip transmitter -> attenuator (5 dB or more)
+                                                                                                  |
+                  module in the cage <- retimer B <- RX_P, RX_N jacks <- chip receiver <----------+
+```
+
+1. Cables as drawn. Terminate `RF_out` before anything else: the modulator electrode is a through line.
+2. `link` before `start`. Expect `module: in`, `light yes` and `to chip: lock` once the partner sends, and
+   `driver off`. `no line card`: the ribbon cable or the 12 V.
+3. Set the values of note 2 (steps 2 and 3), the bias `MZT1` included, then `start`. The card switches on by
+   itself once the controller is `Running` and every value has arrived: `driver waiting`, then `driver on`
+   within about a second. `driver no answer`: the card's 2.5 V or its driver.
+4. Loop the light: chip transmitter, attenuator, chip receive port (never without the attenuator: note 2,
+   step 4). `from chip: lock` with an eye width and height means the retimer recovers the data that went
+   through modulator, fibre, photodiode and amplifier. The partner's port, which now receives its own data
+   back, should show its link as up.
+5. Move the bias or the attenuator and watch the eye numbers: `python tools/picdemo.py COM5 hold`, then
+   `link` as often as wanted. Over the network port the same works from another computer.
+6. What the numbers are: the eye the retimer sees at its own input after its equaliser, width as a share of
+   the 97 ps bit, height in mV. A wide eye is a good sign and a closing one an early warning. It is not an
+   error ratio: for that use note 5 (frame counters) or note 2 (error detector).
+
+No expected values: the eye depends on the real chip and cables. The simulation's eye
+(`results/summary.md`) is at the photodiode, before the amplifier and the retimer.
+
+Without a chip: put the stand-in board (`standin/`) in place of the chip board and follow the same steps with
+its catalogue transmitter and receiver. An electrical loop with no front end at all is not possible through the
+firmware: the driver is enabled only in `Running`, which needs a thermistor and a cooler on the cable. If the
+TX jack is looped to a receive jack on the bench, put 10 dB between them: the retimer's input takes at most
+1.6 V.
+
+## Note 5: Ethernet traffic through the chip
+
+**Goal:** real frames through the optical path, with a count of the ones lost.
+
+**Equipment:** as note 4, with computers that can send and count: two with 10 Gb/s ports, or one port and a
+switch. The line rate is fixed at 10 Gb/s Ethernet (10.3125 GBd); a 1 Gb/s port will not work.
+
+**Which partner works.** Only PD1 is a fast lane, and it sits behind the wavelength demultiplexer: it sees one
+channel of four.
+
+| Far end | Works | Why |
+|---|---|---|
+| A second PICdemo01 set | yes | the two transmitters are tuned to each other's PD1 channel (note 1) |
+| A fixed-channel (DWDM) module on PD1's channel | yes | its wavelength is known and stays |
+| A standard 1550 nm module | not reliably | it may transmit anywhere from 1530 to 1565 nm and miss the channel |
+| A standard 1550 nm module, with the stand-in board in place of the chip | yes | the catalogue receiver takes 1260 to 1565 nm |
+
+```
+computer A <-> module, line card A <-> chip A  ==== fibre, attenuator ====  chip B <-> line card B, module <-> computer B
+```
+
+1. Bring each end up as in note 4 until `link` shows lock in both directions and `driver on`.
+2. Attenuate so that the receiver gets less than -1 dBm on average (overload; damage at 4 dBm). Start with
+   10 dB in front of each chip receiver. A module launches up to about +2 dBm, the chip about +1 dBm in the
+   simulation.
+3. Give the two computers addresses on one network and send traffic, for example with `iperf3`. The frames
+   pass module, retimer, driver, modulator, fibre, photodiode, amplifier, retimer and module; nothing in the
+   set looks at them.
+4. Count: each computer's interface statistics show received frames and frames with a bad checksum. Lost
+   frames against the error ratio are in `results/summary.md` (drive swing section): at full load an error
+   ratio of 1e-12 costs about 37 frames an hour, 1e-10 about 3 700.
+5. Step the attenuation up and note where frames begin to fail, with `link` (eye, module power) and `read`
+   (photodiode currents) alongside. The controller's network port carries these commands while the data flows:
+   no command passes through the data path and no frame through the controller.
+
+Limits of this note: a frame count resolves error ratios down to about 1e-12 in an hour of full load (37 lost frames); below
+that, note 2's error detector is the tool. Nothing here has been run.

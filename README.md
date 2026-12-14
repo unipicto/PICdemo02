@@ -30,6 +30,7 @@ What is finished and what is not:
 | 3D field check of the RF bond path | done for one hop: inside its limits, reflection only just |
 | Controller circuit and schematic | complete, checked against each other |
 | Controller board layout (rev B, with a network port) | autorouted, every connection made, rule check at zero, supply paths measured, fabrication files exported; **not reviewed by a person** |
+| Line card rev A (10 Gb/s data path) | circuit, schematic and board generated; fast lines laid by rule; rule check with schematic comparison at zero; **never built, not reviewed by a person** |
 | Firmware | control logic with tests on a PC; program for the processor built (`firmware/picdemo01-controller.hex`), **never run on a board** |
 | Digital twin | firmware control logic in the loop with board and chip models: start-up, cooling, lasers on, a fault; board-level model values assumed |
 | Bring-up and test procedure | written, never run |
@@ -155,7 +156,7 @@ The USB-C sockets in the 3D views are plain stand-in shells: KiCad's library has
 | `pcb/make_bom.py` | Parts list of the chip board, `pcb/bom.csv` (the controller's is `controller/bom.csv`) |
 | `pcb/bond_fieldcheck.py` | 3D field solution of board line, bond wires and carrier line |
 | `standin/` | Stand-in front end: a board with a catalogue transmitter and receiver in place of the chip, and the limits that protect them (`limits.py`) |
-| `linecard/` | Line card for the 10 Gb/s data path: module cage, retimer and modulator driver as a circuit file, generated schematic and parts list |
+| `linecard/` | Line card for the 10 Gb/s data path: module cage, retimer and modulator driver as a circuit file, generated schematic, board (`make_board.py`), parts list and fabrication files |
 | `controller/` | Controller board: circuit as data, generated schematic, placement and routing script, circuit simulation (`spice_check.py`) |
 | `firmware/` | Control logic and its tests; `board/`: the program for the controller's processor |
 | `build.sh` | Rebuilds everything in order |
@@ -216,7 +217,7 @@ Every figure and table is written by a script in this repository; none is drawn 
 | `results/current_source.png`, `spice.txt` | `controller/spice_check.py` | `controller` |
 | `pcb/` board, carrier, bond list, drawings, fabrication files | `pcb/make_board.py`, `make_carrier.py`, `bond_diagram.py`, `make_bom.py` | `board` |
 | `standin/` board, parts list, drawings, fabrication files | `standin/make_board.py`, `limits.py` | `standin` (board with `ROUTE=1`) |
-| `linecard/` schematic, parts list | `linecard/circuit.py`, `controller/make_schematic.py linecard` | `linecard` |
+| `linecard/` schematic, board, parts list, drawings, fabrication files | `linecard/circuit.py`, `controller/make_schematic.py linecard`, `linecard/make_board.py` | `linecard` (board with `ROUTE=1`) |
 | `controller/` schematic, board, fabrication files | `controller/make_schematic.py`, `make_board.py`, `autoroute.py` | `controller` (board with `ROUTE=1`) |
 | `images/stack_*.png`, `chip_3d.png`, `block_diagram.png`, `hero.png`, `social_preview.png`, video | `images/render_stack.py`, `render_chip.py`, `chip_post.py`, `make_figures.py`, `make_video.py` | `images` |
 

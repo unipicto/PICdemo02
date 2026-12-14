@@ -186,6 +186,53 @@ used with real light before any chip is made. Nothing of it is built.
 
 `standin/bom.csv` lists the parts; fabrication files are in `standin/fab/`, drawings in `standin/drawings/`.
 
+## Line card, rev A (`linecard/`)
+
+The 10 Gb/s data path as a board of its own, beside the set. A pluggable module in its cage takes Ethernet from a
+switch, a PC or a second set, by fibre or copper cable. A two-channel retimer cleans the data in both
+directions; a modulator driver gives the 2 V swing the chip's modulator needs. Three coaxial cables go to the
+chip board (or the stand-in board), an 8-way ribbon cable to the controller's LINE CARD header. No processor
+touches the data. Nothing of it is built.
+
+| Connection | On the line card |
+|---|---|
+| Cage | module receive pair to retimer channel A; retimer channel B to the module's transmit pair; 3.3 V through the filter of the module specification (4.7 µH, 22 µF with 0.47 Ω, 0.1 µF per rail) |
+| `TX to RF_in` jack | retimer channel A, driver, 100 nF, 50 Ω line: to `RF_in` of the chip board. `RF_out` there still needs its 50 Ω load |
+| `RX_P`, `RX_N` jacks | from the chip board's two receiver jacks, 100 nF each, to retimer channel B |
+| Header pins 1 to 4 | 12 V and ground from the controller: a 2 A converter makes 3.3 V (loaded to 1.58 A), a low-noise regulator 2.5 V for the driver |
+| Header pins 5, 6 | two-wire bus: driver 0x08 (behind two level-shifting transistors), retimer 0x18, port expander 0x20, module 0x50 and 0x51 |
+| Header pin 7 | enable: the 2.5 V regulator. Low (pulled low on both boards) means no supply at the driver |
+| Header pin 8 | the expander's interrupt; the firmware does not use it |
+| Expander pins | in: module fault, module loss of signal, module absent, retimer loss of signal. Out: module transmit disable, driver disable; both held high by resistors, only ever pulled low |
+
+- **Generated** like the controller: `linecard/circuit.py` is the netlist as data, `controller/make_schematic.py
+  linecard` draws it (KiCad's netlist equals the circuit file; electrical rule check 0 violations), and
+  `linecard/make_board.py` places the 76 parts on 84 x 44 mm, four layers (layer 2 ground, layer 3 the 3.3 V).
+  KiCad's rule check, with the comparison against the schematic, finds 0 violations and nothing unconnected.
+- **The 10 Gb/s lines are laid by the script, not by the router:** all on the top layer, 0.33 mm wide with a
+  0.25 mm gap to ground on both sides (the chip board's 50 Ω geometry, `cpw_fieldsolve.py`), 46 ground vias
+  every 2 mm along them, narrowed to the pad width for the last millimetre at the two chips. Lengths: cage to
+  retimer 7.6 mm, retimer to driver 8.4 mm, jacks to retimer 26.5 mm, driver to jack 18.5 mm. The two lines of
+  each pair differ by at most 0.25 mm, under 2 ps (the script fails above 0.5 mm). The router lays the slow nets.
+- **Polarity:** the pins of cage, retimer and driver face each other in an order that would cross each pair of
+  the path to the chip once. Both pairs are swapped in the netlist instead, so no line crosses and the two
+  inversions cancel. Inside the retimer that channel is inverted, which matters only for its built-in pattern
+  generator.
+- **Switch-on order** is the firmware's (`docs/user_guide.md`, `link`): enable last, driver registers written
+  and read back, then the two disable pins released.
+- **Assumed, not found in the data sheets:** that the driver's exposed pad is ground; where its loop-filter
+  capacitor returns (drawn to ground); the values of the supply feed at its output (bead and 4.7 µH).
+- **Not solved:** where the two lines of a pair run side by side, at the pad pitch of cage and chips, they are
+  treated as two separate 50 Ω lines; their coupled impedance was not computed. The driver's output feed is not simulated.
+- **Tight or plain:** the 3.3 V converter is 17 mA inside the 80 % it is allowed, with a module that draws the
+  full 1.2 A. Its layout is the router's, not arranged for a short switching loop. The cage has no heat sink.
+  The two level-shifting transistors are not needed (the driver's bus pins tolerate 3.3 V by its data sheet);
+  they stay for this revision. While the card is not enabled, the expander's own 100 kΩ pull-up feeds about
+  30 µA through the driver's disable pull-up into the unpowered 2.5 V rail.
+- **Not reviewed by a person,** like the controller board. The render shows no cage: KiCad has no 3D model for it.
+
+`linecard/bom.csv` lists the parts; fabrication files are in `linecard/fab/`, drawings in `linecard/drawings/`.
+
 ## Free CAD tools
 
 - **Board:** KiCad. It is free and open, has an impedance calculator and length tuning

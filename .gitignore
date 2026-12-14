@@ -12,6 +12,9 @@ controller/controller.ses
 standin/autoroute.log
 standin/standin.dsn
 standin/standin.ses
+linecard/autoroute.log
+linecard/linecard.dsn
+linecard/linecard.ses
 images/_build/
 # vendor data sheets and models fetched for reference: not ours to publish
 docs/DS_*.pdf

@@ -77,13 +77,14 @@ pt = lambda x, y: VECTOR2I(mm(x + PAGE[0]), mm(y + PAGE[1]))
 xy = lambda item: (pcbnew.ToMM(item.GetPosition().x) - PAGE[0], pcbnew.ToMM(item.GetPosition().y) - PAGE[1])
 
 
-def ground(board, layers):
+def ground(board, layers, box=(X_W, X_E, Y_N, Y_S), net="GND"):
+    xw, xe, yn, ys = box
     for layer in layers:
         z = pcbnew.ZONE(board)
-        z.SetLayer(layer); z.SetNetCode(board.GetNetcodeFromNetname("GND")); z.SetLocalClearance(mm(GAP_RF)); z.SetMinThickness(mm(0.2))
+        z.SetLayer(layer); z.SetNetCode(board.GetNetcodeFromNetname(net)); z.SetLocalClearance(mm(GAP_RF)); z.SetMinThickness(mm(0.2))
         z.SetPadConnection(pcbnew.ZONE_CONNECTION_FULL)
         poly = z.Outline(); poly.NewOutline()
-        for x, y in ((X_W, Y_N), (X_E, Y_N), (X_E, Y_S), (X_W, Y_S)):
+        for x, y in ((xw, yn), (xe, yn), (xe, ys), (xw, ys)):
             poly.Append(pt(x, y))
         board.Add(z)
 
@@ -269,13 +270,17 @@ ASSEMBLY NOTES
     print("OK placed, not routed (run with: route): %s - %d parts, %d nets" % (OUT, len(board.GetFootprints()), len(nets)))
 
 
-def route():
+def autoroute(out, box):
+    """Freerouting for every net not laid and locked, then ground pours on both outer layers. box: west, east, north, south edge.
+    Also used by linecard/make_board.py."""
+    dsn, ses, here = out.replace(".kicad_pcb", ".dsn"), out.replace(".kicad_pcb", ".ses"), os.path.dirname(out)
+    xw, xe, yn, ys = box
     jar = os.environ.get("FREEROUTING_JAR") or (glob.glob(os.path.join(DL, "freerouting-*.jar")) or [""])[0]
     java = os.environ.get("JAVA") or (glob.glob(os.path.join(DL, "jdk-*", "bin", "java.exe")) or ["java"])[0]
     assert jar, "Freerouting not found: set FREEROUTING_JAR"
-    board = pcbnew.LoadBoard(OUT)
+    board = pcbnew.LoadBoard(out)
     assert not [t for t in board.GetTracks() if not t.IsLocked()], "already routed: run without arguments first"
-    for x, y, w, h in ((X_W, Y_N, X_E - X_W, 0.2), (X_W, Y_S - 0.2, X_E - X_W, 0.2), (X_W, Y_N, 0.2, Y_S - Y_N), (X_E - 0.2, Y_N, 0.2, Y_S - Y_N)):
+    for x, y, w, h in ((xw, yn, xe - xw, 0.2), (xw, ys - 0.2, xe - xw, 0.2), (xw, yn, 0.2, ys - yn), (xe - 0.2, yn, 0.2, ys - yn)):
         z = pcbnew.ZONE(board)                            # for the router only: its own clearance from this frame adds up to the board's edge clearance
         z.SetIsRuleArea(True); z.SetDoNotAllowTracks(True); z.SetDoNotAllowVias(True); z.SetDoNotAllowZoneFills(False); z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
         z.SetLayerSet(pcbnew.LSET.AllCuMask(4))
@@ -283,25 +288,30 @@ def route():
         for px, py in ((x, y), (x + w, y), (x + w, y + h), (x, y + h)):
             poly.Append(pt(px, py))
         board.Add(z)
-    assert pcbnew.ExportSpecctraDSN(board, DSN)
-    board = pcbnew.LoadBoard(OUT)                         # without the frame
-    out, inner = [], False
-    for row in open(DSN).read().split("\n"):              # the inner layers are planes: no signal tracks there (as controller/autoroute.py)
+    assert pcbnew.ExportSpecctraDSN(board, dsn)
+    board = pcbnew.LoadBoard(out)                         # without the frame
+    rows, inner = [], False
+    for row in open(dsn).read().split("\n"):              # the inner layers are planes: no signal tracks there (as controller/autoroute.py)
         inner = inner or "(layer In" in row
         if inner and "(type signal)" in row:
             row, inner = row.replace("signal", "power"), False
-        out.append(row)
-    assert "\n".join(out).count("(type power)") == 2 and "(class Fast" in "\n".join(out) and "(keepout" in "\n".join(out), "planes, net classes or the edge frame are missing from the router's input"
-    open(DSN, "w").write("\n".join(out))
+        rows.append(row)
+    assert "\n".join(rows).count("(type power)") == 2 and "(class Fast" in "\n".join(rows) and "(keepout" in "\n".join(rows), "planes, net classes or the edge frame are missing from the router's input"
+    open(dsn, "w").write("\n".join(rows))
     os.makedirs(os.path.join(DL, "profile"), exist_ok=True)   # its own settings folder and no usage statistics: see controller/autoroute.py
-    subprocess.run([java, "-jar", jar, "-de", DSN, "-do", SES, "-mp", "100", "-l", "en", "--router.neck_width_um=150", "--router.autorouter.start_necked=false",
+    subprocess.run([java, "-jar", jar, "-de", dsn, "-do", ses, "-mp", "100", "-l", "en", "--router.neck_width_um=150", "--router.autorouter.start_necked=false",
                     "--usage_and_diagnostic_data.disable_analytics=true", "--profile.allow_telemetry=false"],
-                   env=dict(os.environ, APPDATA=os.path.join(DL, "profile")), check=True, stdout=open(os.path.join(HERE, "autoroute.log"), "w"), stderr=subprocess.STDOUT)
-    assert pcbnew.ImportSpecctraSES(board, SES)
-    ground(board, (F, B))
+                   env=dict(os.environ, APPDATA=os.path.join(DL, "profile")), check=True, stdout=open(os.path.join(here, "autoroute.log"), "w"), stderr=subprocess.STDOUT)
+    assert pcbnew.ImportSpecctraSES(board, ses)
+    ground(board, (F, B), box)
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-    pcbnew.SaveBoard(OUT, board)
-    os.remove(DSN); os.remove(SES)
+    pcbnew.SaveBoard(out, board)
+    os.remove(dsn); os.remove(ses)
+    return board
+
+
+def route():
+    board = autoroute(OUT, (X_W, X_E, Y_N, Y_S))
     length = {}
     for t in board.GetTracks():
         if t.GetNetname() in RF_NETS and t.Type() == pcbnew.PCB_TRACE_T:

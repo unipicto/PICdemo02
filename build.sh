@@ -2,7 +2,7 @@
 # Rebuild every generated file of the hardware package, in dependency order.
 #   ./build.sh chip    chip layout, its checks, the link simulation and the digital twin (needs Nazca in .venv, KLayout, cargo)
 #   ./build.sh board   board, carrier, bond list, fabrication files, drawings, 3D (needs KiCad 10, KLayout, FreeCAD)
-#   ./build.sh linecard     line card schematic, its check and parts list (needs KiCad 10)
+#   ./build.sh linecard     line card: schematic, parts list, board rule check, fabrication files, drawings (needs KiCad 10); add ROUTE=1 to place and route it again (40 seconds)
 #   ./build.sh controller   controller schematic and its check, firmware tests (needs KiCad 10, cargo); add ROUTE=1 to place and route the board (about 12 minutes)
 #   ./build.sh standin      stand-in front end board: limits, rule check, fabrication files, drawings (needs KiCad 10); add ROUTE=1 to place and route it again (20 seconds)
 #   ./build.sh images       stacked-board renders, 3D chip view, block diagram, hero, social preview and the portrait video (needs KiCad, FreeCAD, Blender, ffmpeg; about 7 minutes)
@@ -81,6 +81,19 @@ if [ "${1:-}" = linecard ]; then
   lc sch erc --severity-all --exit-code-violations -o erc.rpt linecard.kicad_sch
   lc sch export pdf -o drawings/schematic.pdf linecard.kicad_sch
   lc sch export bom --fields 'Reference,Value,Footprint,Part,${QUANTITY}' --labels 'Refs,Value,Footprint,Part,Qty' --group-by 'Value,Footprint' --ref-range-delimiter "" -o bom.csv linecard.kicad_sch
+  if [ "${ROUTE:-}" = 1 ]; then      # needs FREEROUTING_JAR and JAVA or the copies in _dl/freerouting; a different routing every run
+    "$KICAD/python" linecard/make_board.py | tail -1
+    "$KICAD/python" linecard/make_board.py route | tail -2
+  fi
+  lc pcb drc --severity-all --all-track-errors --schematic-parity --exit-code-violations -o drc.rpt linecard.kicad_pcb
+  lc pcb export gerbers -o fab/ --use-drill-file-origin -l "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,B.Paste,F.SilkS,B.SilkS,Edge.Cuts" linecard.kicad_pcb
+  lc pcb export drill -o fab/ --format excellon --excellon-separate-th --drill-origin plot --generate-map --map-format pdf linecard.kicad_pcb
+  lc pcb export pos -o fab/linecard-pos.csv --format csv --units mm --use-drill-file-origin linecard.kicad_pcb
+  lc pcb export pdf -o drawings/fabrication.pdf -l "Edge.Cuts,Dwgs.User,F.Fab" --mode-single --black-and-white --include-border-title linecard.kicad_pcb
+  lc pcb export pdf -o drawings/assembly.pdf -l "Edge.Cuts,F.SilkS,F.Fab,F.Mask" --mode-single --black-and-white --include-border-title --sketch-pads-on-fab-layers linecard.kicad_pcb
+  lc pcb export step -o linecard.step --subst-models --force --drill-origin linecard.kicad_pcb
+  lc pcb render --side top -w 2400 -h 1400 -o drawings/render_top.png linecard.kicad_pcb
+  lc pcb render --side bottom -w 2400 -h 1400 -o drawings/render_bottom.png linecard.kicad_pcb
   echo "build OK: linecard"; exit 0
 fi
 if [ "${1:-}" = standin ]; then

@@ -1,0 +1,7 @@
+(version 1)
+(rule "edge-launch connector pads"
+  (condition "A.memberOfFootprint('J*') && A.Type == 'Pad' && A.Pad_Type == 'SMD'")
+  (constraint edge_clearance (min 0mm)))
+(rule "the two lines of a pair, and a line beside its own chip's pads"
+  (condition "A.NetClass == 'Fast' && B.NetClass == 'Fast'")
+  (constraint clearance (min 0.15mm)))

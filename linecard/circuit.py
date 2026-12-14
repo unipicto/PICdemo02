@@ -4,6 +4,7 @@
     <KiCad>/bin/python.exe controller/make_schematic.py linecard  draws and checks the schematic
 
 Module receive pair -> retimer channel A -> modulator driver -> jack TX (to RF_in).
+(The module's coupling capacitors are inside it, by its specification; the other pairs have theirs here.)
 Jacks RX_P, RX_N -> retimer channel B -> module transmit pair. No processor in the path.
 The controller reaches the card through its LINE CARD header: 12 V, a two-wire bus, enable, interrupt.
 
@@ -157,7 +158,7 @@ c("100n", "+3V3")
 
 GROUP = "Retimer: both directions, 25 MHz reference"
 part("U", "linecard:DS110DF111", "Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm_EP2.6x2.6mm_ThermalVias", "DS110DF111",
-     {"INA+": "MOD_RD_P", "INA-": "MOD_RD_N", "OUTA+": "RT_A_P", "OUTA-": "RT_A_N",       # the module has the coupling capacitors of its own pairs
+     {"INA+": "MOD_RD_N", "INA-": "MOD_RD_P", "OUTA+": "RT_A_P", "OUTA-": "RT_A_N",       # swapped here and again at the driver: see below
       "INB+": "RXB_P", "INB-": "RXB_N", "OUTB+": "MOD_TD_P", "OUTB-": "MOD_TD_N",
       "REFCLK_IN": "REFCLK", "ENSMB": "RT_ENSMB", "TX_DIS": "RT_TXDIS", "READEN#": "RT_READEN", "SDA": "LC_SDA", "SCL": "LC_SCL",
       "LOS/INT#": "RT_LOS", "LPF_CP_A": "LPF_A1", "LPF_REF_A": "LPF_A2", "LPF_CP_B": "LPF_B1", "LPF_REF_B": "LPF_B2",
@@ -180,7 +181,9 @@ part("U", "linecard:ONET1131EC", "Package_DFN_QFN:VQFN-32-1EP_4x4mm_P0.4mm_EP2.8
       "SDA": "DRV_SDA", "SCK": "DRV_SCL", "LF": "DRV_LF", "COMP": "DRV_COMP", "MONB": "DRV_MONB", "MONP": "DRV_MONP",
       "VCC": "+2V5", "VDD": "+2V5", "GND": "GND"},                  # exposed pad to ground: usual for the package, not stated in the text read
      nc=["AMP", "PD", "BIAS", "NC"])                                # amplitude by register; the laser bias output is not used (the controller feeds the laser)
-c("100n", "RT_A_P", "DRV_IN_P"); c("100n", "RT_A_N", "DRV_IN_N")
+# The pins of connector, retimer and driver face each other in an order that would cross each pair of channel A once.
+# Swapping both pairs keeps every line straight and the two inversions cancel; inside the retimer channel A is inverted.
+c("100n", "RT_A_N", "DRV_IN_P"); c("100n", "RT_A_P", "DRV_IN_N")
 r("49.9R", "DRV_OUT_N", "+2V5")                                     # the unused output
 part("FB", "Device:FerriteBead", F_BEAD, "bead", {1: "DRV_OUT", 2: "DRV_FEED"}); part("L", L_, F_L0603, "4u7", {1: "DRV_FEED", 2: "+2V5"})   # output stage supply; values a first guess
 c("100n", "DRV_OUT", "TX"); part("J", "Connector:Conn_Coaxial", F_SMA, "TX", {"In": "TX", "Ext": "GND"})

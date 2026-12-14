@@ -3,6 +3,7 @@ import os
 import re
 
 SYMBOLS = os.environ.get("KICAD10_SYMBOL_DIR", r"C:\Program Files\KiCad\10.0\share\kicad\symbols")
+LOCAL = []                                       # folders searched first: a project's own symbol file
 TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[()]|[^\s()]+')
 _text = {}
 
@@ -48,7 +49,7 @@ def spans(text, start=0, level=2):
 def block(lib, name):
     """The text of one top-level symbol of a library."""
     if lib not in _text:
-        _text[lib] = open(os.path.join(SYMBOLS, lib + ".kicad_sym"), encoding="utf-8").read()
+        _text[lib] = open(next(p for p in (os.path.join(d, lib + ".kicad_sym") for d in LOCAL + [SYMBOLS]) if os.path.exists(p)), encoding="utf-8").read()
     text = _text[lib]
     a, b = spans(text, text.index('\n\t(symbol "%s"\n' % name) + 2, level=1)[0]
     return text[a:b]

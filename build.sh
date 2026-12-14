@@ -2,6 +2,7 @@
 # Rebuild every generated file of the hardware package, in dependency order.
 #   ./build.sh chip    chip layout, its checks, the link simulation and the digital twin (needs Nazca in .venv, KLayout, cargo)
 #   ./build.sh board   board, carrier, bond list, fabrication files, drawings, 3D (needs KiCad 10, KLayout, FreeCAD)
+#   ./build.sh linecard     line card schematic, its check and parts list (needs KiCad 10)
 #   ./build.sh controller   controller schematic and its check, firmware tests (needs KiCad 10, cargo); add ROUTE=1 to place and route the board (about 12 minutes)
 #   ./build.sh standin      stand-in front end board: limits, rule check, fabrication files, drawings (needs KiCad 10); add ROUTE=1 to place and route it again (20 seconds)
 #   ./build.sh images       stacked-board renders, 3D chip view, block diagram, hero, social preview and the portrait video (needs KiCad, FreeCAD, Blender, ffmpeg; about 7 minutes)
@@ -72,6 +73,15 @@ if [ "${1:-}" = controller ]; then
     (cd controller && "$KICAD/kicad-cli" pcb export step -o controller.step --subst-models --force --drill-origin controller.kicad_pcb > /dev/null)
     (cd controller && "$KICAD/kicad-cli" pcb export pdf -o drawings/placement.pdf -l "Edge.Cuts,F.SilkS,F.Fab,B.Fab" --mode-single --black-and-white --include-border-title --scale 1.5 controller.kicad_pcb > /dev/null)
   fi
+fi
+if [ "${1:-}" = linecard ]; then
+  lc() { (cd linecard && "$KICAD/kicad-cli" "$@" > /dev/null); }
+  "$KICAD/python" linecard/circuit.py | tail -1
+  "$KICAD/python" controller/make_schematic.py linecard | tail -1
+  lc sch erc --severity-all --exit-code-violations -o erc.rpt linecard.kicad_sch
+  lc sch export pdf -o drawings/schematic.pdf linecard.kicad_sch
+  lc sch export bom --fields 'Reference,Value,Footprint,Part,${QUANTITY}' --labels 'Refs,Value,Footprint,Part,Qty' --group-by 'Value,Footprint' --ref-range-delimiter "" -o bom.csv linecard.kicad_sch
+  echo "build OK: linecard"; exit 0
 fi
 if [ "${1:-}" = standin ]; then
   sb() { (cd standin && "$KICAD/kicad-cli" "$@" > /dev/null); }

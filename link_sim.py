@@ -31,6 +31,14 @@ C0, Q_E, H_PLANCK = 299792458.0, 1.602176634e-19, 6.62607015e-34
 SPB = 32                                   # samples per bit
 NOISE_BW = 1.05                            # noise bandwidth / 3 dB bandwidth, 4th-order Bessel-Thomson (assumed)
 Q_1E12 = 7.034
+LINE_CARD_SWING = 2.0                      # V single-ended: the most the line card's driver gives by its data sheet (linecard/circuit.py)
+FRAME_BYTES, RATE = 1518 + 8, 10e9         # the longest ordinary Ethernet frame with its preamble; payload rate in bit/s
+FRAME_BITS = FRAME_BYTES * 8 * 66 // 64    # on the line, in the 64b/66b code
+
+
+def frame_loss(ber):
+    """Share of full-length frames with at least one bit error: one bad bit fails the frame's checksum."""
+    return -np.expm1(FRAME_BITS * np.log1p(-ber))
 
 
 def dbm(watt):
@@ -465,6 +473,18 @@ def main():
             fh.write("| %g | %s |\n" % (vpi, "%.2f | %.1f | %.1f | %.1f" % (met[0][1], met[0][2], met[0][3], met[0][6]) if met else "none up to %.1f | - | - | -" % sweep[-1][1]))
         fh.write("\n| Vpi (V) | Swing (V) | Extinction (dB) | Launch OMA (dBm) | Average (dBm) | Mask hits | Link margin (dB) | Met |\n|---|---|---|---|---|---|---|---|\n")
         fh.writelines("| %g | %.2f | %.1f | %.1f | %.1f | %d | %.1f | %s |\n" % (r[:7] + ("yes" if r[7] else "no",)) for r in sweep)
+        card = [r for r in sweep if r[1] == LINE_CARD_SWING]
+        assert len(card) == 3 and all(r[7] for r in card), "the line card's driver must meet every limit at each assumed Vpi"
+        fh.write("\n## With the line card\n\nIts driver gives at most %.1f V single-ended, less than the %.1f V of the nominal case above; cable and\n"
+                 "board loss between the driver and the modulator come off that and are not in this table.\n\n"
+                 "| Vpi (V) | Extinction (dB) | Launch OMA (dBm) | Link margin (dB) | Every limit met |\n|---|---|---|---|---|\n" % (LINE_CARD_SWING, p["drive_vpp"]))
+        fh.writelines("| %g | %.1f | %.1f | %.1f | yes |\n" % (r[0], r[2], r[3], r[6]) for r in card)
+        per_hour = 3600 * RATE / ((FRAME_BYTES + 12) * 8)                      # 12 bytes of gap between frames
+        assert abs(frame_loss(1e-12) / (FRAME_BITS * 1e-12) - 1) < 1e-6 and frame_loss(1.0) == 1.0
+        fh.write("\nThe line card has no error counter. The partner's frame counters give the error ratio: frames of %d bytes,\n"
+                 "%d bits on the line each, %.2g an hour at full load.\n\n"
+                 "| Bit error ratio | Share of frames lost | Frames lost an hour at full load |\n|---|---|---|\n" % (FRAME_BYTES - 8, FRAME_BITS, per_hour))
+        fh.writelines("| %.0e | %.2g | %.2g |\n" % (b, frame_loss(b), frame_loss(b) * per_hour) for b in (1e-12, 1e-10, 1e-8, 1e-6, 1e-4))
         fh.write("\n## Parameters\n\n| Name | Nominal | Low | High | Unit | Source |\n|---|---|---|---|---|---|\n")
         fh.writelines("| %s | %g | %g | %g | %s | %s |\n" % ((k,) + v) for k, v in P.items())
         fh.write("\n## Limits\n\n| Name | Value | Unit | Source |\n|---|---|---|---|\n")

@@ -1,0 +1,20 @@
+ERC report (2026-12-14T13:09:54, Encoding UTF8)
+Report includes: Errors, Warnings, Exclusions
+
+***** Sheet /
+
+***** Sheet /01 Supplies/
+
+***** Sheet /02 Module cage/
+
+***** Sheet /03 Retimer/
+
+***** Sheet /04 Modulator driver/
+
+ ** ERC messages: 0  Errors 0  Warnings 0
+
+ ** Ignored checks:
+    - Global label only appears once in the schematic
+    - Four connection points are joined together
+    - SPICE model issue
+    - Assigned footprint doesn't match footprint filters

@@ -84,6 +84,28 @@ launch amplitude, average power, eye mask and link margin all pass.
 | 6 | 2.75 | 6.1 | 2.0 | 1.2 | 0 | 10.5 | yes |
 | 6 | 3.00 | 6.8 | 2.3 | 1.2 | 0 | 10.8 | yes |
 
+## With the line card
+
+Its driver gives at most 2.0 V single-ended, less than the 2.5 V of the nominal case above; cable and
+board loss between the driver and the modulator come off that and are not in this table.
+
+| Vpi (V) | Extinction (dB) | Launch OMA (dBm) | Link margin (dB) | Every limit met |
+|---|---|---|---|---|
+| 2.5 | 12.5 | 3.7 | 12.2 | yes |
+| 4 | 6.8 | 2.3 | 10.8 | yes |
+| 6 | 4.3 | 0.8 | 9.1 | yes |
+
+The line card has no error counter. The partner's frame counters give the error ratio: frames of 1518 bytes,
+12589 bits on the line each, 2.9e+09 an hour at full load.
+
+| Bit error ratio | Share of frames lost | Frames lost an hour at full load |
+|---|---|---|
+| 1e-12 | 1.3e-08 | 37 |
+| 1e-10 | 1.3e-06 | 3.7e+03 |
+| 1e-08 | 0.00013 | 3.7e+05 |
+| 1e-06 | 0.013 | 3.7e+07 |
+| 1e-04 | 0.72 | 2.1e+09 |
+
 ## Parameters
 
 | Name | Nominal | Low | High | Unit | Source |

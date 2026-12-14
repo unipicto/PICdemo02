@@ -3,4 +3,4 @@ target = "thumbv7em-none-eabihf"
 
 [target.thumbv7em-none-eabihf]
 # Flashing through the board's own probe (USB DEBUG) needs a tool that speaks its protocol, e.g. probe-rs.
-runner = "probe-rs run --chip STM32G431CBTx"
+runner = "probe-rs run --chip STM32G474CETx"

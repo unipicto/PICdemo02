@@ -77,7 +77,7 @@ start-up and the fault response before it runs on a board.
 4. Only then build and flash:
    ```
    ./build.sh controller        # tests again, then writes firmware/picdemo01-controller.hex
-   probe-rs download --chip STM32G431CBTx --binary-format hex firmware/picdemo01-controller.hex
+   probe-rs download --chip STM32G474CETx --binary-format hex firmware/picdemo01-controller.hex
    ```
 5. On the board, compare `read` and `status` over the same sequence with the twin's table.
 

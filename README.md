@@ -1,6 +1,7 @@
 # PICdemo02: an InP transceiver chip demonstrator with a network port and a 10 Gb/s data path
 
 [![check](https://github.com/unipicto/PICdemo02/actions/workflows/check.yml/badge.svg)](https://github.com/unipicto/PICdemo02/actions/workflows/check.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25247386.svg)](https://doi.org/10.5281/zenodo.25247386)
 ![status: simulated, not fabricated](https://img.shields.io/badge/status-simulated%2C%20not%20fabricated-orange)
 ![code: MIT](https://img.shields.io/badge/code-MIT-blue)
 ![hardware: CERN-OHL-P-2.0](https://img.shields.io/badge/hardware-CERN--OHL--P--2.0-blue)
@@ -260,10 +261,10 @@ checks have not been refined to convergence.
 Use the "Cite this repository" button on the GitHub page, which reads `CITATION.cff`, or:
 
 > UniPicto (2026). *PICdemo02: an InP transceiver chip demonstrator with a network port and a 10 Gb/s data path*,
-> version 0.2.0. https://github.com/unipicto/PICdemo02
+> version 0.2.0. https://doi.org/10.5281/zenodo.25247386
 
-PICdemo02 has no DOI yet: one is issued with its first release. Its predecessor, PICdemo01, is
-https://doi.org/10.5281/zenodo.25135742.
+That DOI always resolves to the latest version; each version also has its own DOI on Zenodo.
+Its predecessor, PICdemo01, is https://doi.org/10.5281/zenodo.25135742.
 
 Please say which version you used: results change between versions (`CHANGELOG.md`).
 

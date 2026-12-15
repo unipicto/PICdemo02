@@ -6,6 +6,9 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+### Added
+- Zenodo DOI for all versions (https://doi.org/10.5281/zenodo.25247386) in the README badge, how-to-cite and `CITATION.cff`.
+
 ## [0.2.0] - 2026-12-15
 
 The first version of PICdemo02. PICdemo02 continues PICdemo01 0.1.1

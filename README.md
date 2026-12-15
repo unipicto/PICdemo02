@@ -185,7 +185,7 @@ The USB-C sockets in the 3D views are plain stand-in shells: KiCad's library has
 | ngspice (KiCad's) | circuit checks of the controller | BSD-style |
 | femwell 0.1, scikit-fem, gmsh | heat, waveguide modes and bends | GPL-3.0, BSD, GPL |
 | Blender 5 | renders of the boards and the chip | GPL |
-| Autodesk Fusion (optional) | native 3D file of the assembly, through its MCP server; the file in the repository is older than the assembly, see `docs/hardware.md` | proprietary |
+| Autodesk Fusion (optional) | native 3D file of the assembly, made from the STEP file by `pcb/fusion_import.py`; not kept in the repository | proprietary |
 
 ## Run it
 

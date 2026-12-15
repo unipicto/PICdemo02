@@ -158,8 +158,8 @@ Limits of rev C, stated plainly:
 - The 50 ohm width assumes relative permittivity 4.3 and ignores solder mask; a board maker's
   impedance service should adjust it.
 - The 3D blocks are nominal sizes, not supplier models.
-- `pcb/assembly.f3d` and `pcb/drawings/fusion_assembly.png` still show rev A: no controller, no optical connector,
-  no line card. `pcb/assembly.step` and `pcb/assembly.FCStd` are the current 3D files.
+- No Autodesk Fusion file of the assembly is included. `pcb/assembly.step` and `pcb/assembly.FCStd` are the 3D
+  files; `pcb/fusion_import.py` makes a Fusion archive from the STEP file.
 - The pictures in `images/` show the current assembly without the cables between the boards and without bond wires.
 
 ## Stand-in front end, rev A (`standin/`)
@@ -253,11 +253,11 @@ touches the data. Nothing of it is built.
   for the coplanar lines, a 3D viewer with STEP export, and writes Gerber, drill,
   position and drawing files directly.
 - **3D assembly:** the STEP file from KiCad, with carrier, cooler, lens ferrule and base
-  plate added by a FreeCAD script (`pcb/assembly.py`). The neutral STEP result is then
-  imported into Autodesk Fusion by `pcb/fusion_import.py`, sent through Fusion's MCP
-  server, which saves the native archive `pcb/assembly.f3d`
-  (`pcb/drawings/fusion_assembly.png` is the view from Fusion). Fusion is not free for
-  commercial use; the STEP and FreeCAD files are the open route.
+  plate added by a FreeCAD script (`pcb/assembly.py`). The neutral STEP result can be
+  imported into Autodesk Fusion with `pcb/fusion_import.py`, sent through Fusion's MCP
+  server or pasted into its script editor; it saves a native archive, which is not kept
+  in the repository. Fusion is not free for commercial use; the STEP and FreeCAD files
+  are the open route.
 
 ## Known gaps
 

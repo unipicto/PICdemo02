@@ -6,7 +6,9 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
-To be released as 0.2.0, the first version of PICdemo02. PICdemo02 continues PICdemo01 0.1.1
+## [0.2.0] - 2026-12-15
+
+The first version of PICdemo02. PICdemo02 continues PICdemo01 0.1.1
 (https://github.com/unipicto/PICdemo01); the entries for 0.1.1 and earlier below are PICdemo01's.
 
 ### Changed
@@ -32,6 +34,9 @@ To be released as 0.2.0, the first version of PICdemo02. PICdemo02 continues PIC
 - `controller/make_schematic.py` draws any board that has a `circuit.py` (`make_schematic.py linecard`); symbols missing from KiCad's library come from the board's own symbol file.
 - Stand-in front end board, rev A (`standin/make_board.py`): a catalogue cooled transmitter and a receiver on the chip board's headers and jacks; rule check clean, never built.
 - `standin/limits.py`, `docs/requirements.md` rows S1 to S9: a stand-in front end from catalogue parts and the limits that keep the controller inside their ratings.
+
+### Removed
+- `pcb/assembly.f3d` and `pcb/drawings/fusion_assembly.png`: the Autodesk Fusion archive and its view showed the rev A assembly. `pcb/assembly.step` and `pcb/assembly.FCStd` are the 3D files; `pcb/fusion_import.py` makes a Fusion archive from the STEP file.
 
 ## [0.1.1] - 2026-12-12
 

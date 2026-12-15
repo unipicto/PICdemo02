@@ -2,6 +2,7 @@ cff-version: 1.2.0
 message: "If you use or adapt this demonstrator, please cite it as below."
 title: "PICdemo02: an InP transceiver chip demonstrator with a network port and a 10 Gb/s data path"
 version: 0.2.0
+date-released: "2026-12-15"
 authors:
   - name: UniPicto
 repository-code: "https://github.com/unipicto/PICdemo02"

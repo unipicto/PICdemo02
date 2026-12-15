@@ -130,7 +130,8 @@ so that its three coaxial jacks face west and its module cage opens east, beside
 arrangement, not a requirement: the cables between the boards are not drawn and their lengths not checked. The
 card's TX and RX_N jacks lie 25 and 45 mm south of the chip board's RF_in and RX_N jacks, room for a plug and one
 quarter turn of 15 mm radius; the RX_P jack is on the chip board's north edge, so that cable has to pass around
-the board. Module cage, module, Ethernet module and USB-C shells are envelope blocks, because KiCad's library has
+the board. The 8-way ribbon cable to the controller's LINE CARD header spans 197 mm in a straight line, and that
+line crosses the fibre ribbon: it has to be led around the fibre, so it will be longer. Module cage, module, Ethernet module and USB-C shells are envelope blocks, because KiCad's library has
 no models for them: sizes from the footprints, the module standard and the Ethernet module's data sheet, with the
 jack's depth and width and the module's width assumed. Every header pin is inside its socket and nothing else touches; the check
 fails if the controller is lowered, so it does look.

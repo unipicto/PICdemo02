@@ -2,8 +2,7 @@
 
     python images/make_figures.py   ->  images/block_diagram.png, images/hero.png, images/social_preview.png
 
-Uses images already in the repository (chip layout, stack renders from images/render_stack.py, eye diagram,
-error-ratio curve, twin run); run build.sh images first if the renders are missing.
+Uses images already in the repository (chip layout, stack renders from images/render_stack.py, eye diagram); run build.sh images first if the renders are missing.
 """
 import os
 

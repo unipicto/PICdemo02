@@ -36,10 +36,6 @@ def summary(label):
     return float(re.search(r"^\| " + re.escape(label) + r"[^|]*\| ([-\d.]+) \|", text, re.M).group(1))
 
 
-def thermal(pattern):
-    return float(re.search(pattern, open(os.path.join(ROOT, "results", "thermal.txt"), encoding="utf-8").read(), re.S).group(1))
-
-
 def wrap(draw, text, font, width):
     lines, line = [], ""
     for word in text.split():

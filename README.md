@@ -124,10 +124,12 @@ All rendered from the design files by `./build.sh images`; nothing here is a pho
 
 | | |
 |---|---|
-| ![Assembled stack](images/stack_assembled.png) | ![Exploded stack](images/stack_exploded.png) |
-| The controller plugged onto the chip board, on its base plate | Lifted off: the chip board with its six RF connectors and the headers |
+| ![Assembled](images/stack_assembled.png) | ![Exploded](images/stack_exploded.png) |
+| Three boards on one base plate: the controller plugged onto the chip board, the line card in front, the fibre ribbon running to its adaptor on the bracket (cables between the boards not drawn) | The controller lifted off: the chip board with its six RF connectors and the headers |
+| ![Data and fibre ports](images/stack_ports.png) | ![Network side](images/stack_network.png) |
+| The east side: the line card's module cage with a module in it, and the 12-fibre bulkhead adaptor | The west side: supply jack, two USB-C sockets and the plug-in Ethernet module |
 | ![Chip close-up](images/stack_detail.png) | ![Controller board, top](controller/drawings/render_top.png) |
-| The chip on its carrier and cooler, the lens ferrule at the facet (bond wires not modelled) | Controller board from KiCad; the USB-C footprints on the left edge have no 3D model there |
+| The chip on its carrier and cooler, the lens array at the facet and the start of the fibre connector (bond wires not modelled) | Controller board from KiCad; the USB-C footprints on the left edge have no 3D model there |
 | ![Bond diagram](pcb/drawings/bond_diagram.png) | ![Current sources, simulated](results/current_source.png) |
 | Bond diagram: chip, carrier, receive amplifier die and board | Current source circuit simulation: set point to current, step response |
 
@@ -164,7 +166,7 @@ The USB-C sockets in the 3D views are plain stand-in shells: KiCad's library has
 | `controller/` | Controller board: circuit as data, generated schematic, placement and routing script, circuit simulation (`spice_check.py`) |
 | `firmware/` | Control logic and its tests; `board/`: the program for the controller's processor |
 | `build.sh` | Rebuilds everything in order |
-| `pcb/assembly.py` | Adds chip, carrier, cooler, the optical connector with its bracket, base plate and the controller board to the chip board's STEP file in FreeCAD, with a collision check |
+| `pcb/assembly.py` | Adds chip, carrier, cooler, the optical connector with its bracket, base plate, the controller board, the line card and envelope blocks for the ports without a library model to the chip board's STEP file in FreeCAD, with a collision check |
 | `pcb/fab/`, `pcb/drawings/` | Gerber, drill and placement files; fabrication and assembly drawings; renders |
 
 ## Tool stack

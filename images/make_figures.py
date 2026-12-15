@@ -10,11 +10,12 @@ import os
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 INK, MUTED = "#1f2328", "#59636e"
+PAPER, ACCENT = "#071318", "#3fd0c9"                  # hero and social preview: dark teal sheet, teal accent
 C = {"pc": ("#f4f5f7", "#6e7781"), "ctl": ("#eaf1fb", "#2f6db5"), "chip": ("#e8f5ef", "#23845f"),
      "opt": ("#fdf1e9", "#c0622a"), "twin": ("#f2edfa", "#6a4fa3"), "data": ("#fbeaee", "#b03a57")}
 plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": INK})
@@ -126,7 +127,7 @@ def panel(fig, rect, img, title=None, sub=None, fit="cover", card=False):
     ax.imshow(im, aspect="auto" if fit == "cover" else "equal", interpolation="lanczos")
     ax.axis("off")
     if title:
-        fig.text(outer[0], outer[1] + outer[3] + 0.05, title, fontsize=15, weight="bold", color="#e6edf3", va="bottom")
+        fig.text(outer[0], outer[1] + outer[3] + 0.05, title, fontsize=15, weight="bold", color=ACCENT, va="bottom")
         fig.text(outer[0], outer[1] + outer[3] + 0.018, sub, fontsize=11, color="#9aa4ae", va="bottom")
 
 
@@ -137,25 +138,30 @@ def crop(img, box):
 
 
 def hero(path, social=False):
-    fig = plt.figure(figsize=(16, 8), dpi=80 if social else 100, facecolor="#0d1117")
+    """Dark teal sheet: the whole assembly large, its ports beside it. (PICdemo01's sheet is grey-black with the chip large.)"""
+    fig = plt.figure(figsize=(16, 8), dpi=80 if social else 100, facecolor=PAPER)
     chip = crop("inp_blocks.png", (0.04, 0.15, 0.99, 0.84))
     eye = crop("results/eye_transmitter.png", (0.5, 0.0, 1.0, 1.0))
     if social:                                            # 1280 x 640, text large enough for a link card
         fig.text(0.04, 0.9, "PICdemo02", fontsize=44, weight="bold", color="#e6edf3", va="top")
-        fig.text(0.04, 0.76, "InP transceiver chip, boards, firmware\nand a digital twin, from layout to link",
+        fig.patches.append(Rectangle((0.04, 0.775), 0.07, 0.008, transform=fig.transFigure, fc=ACCENT, ec="none"))
+        fig.text(0.04, 0.75, "InP transceiver demonstrator with a network port,\na 10 Gb/s data path and a standard fibre connector",
                  fontsize=19, color="#9aa4ae", va="top", linespacing=1.4)
-        panel(fig, (0.04, 0.06, 0.44, 0.5), "images/stack_exploded.png")
-        panel(fig, (0.52, 0.53, 0.44, 0.41), chip)
-        panel(fig, (0.52, 0.06, 0.44, 0.41), "images/stack_detail.png")
+        panel(fig, (0.04, 0.06, 0.52, 0.47), "images/stack_assembled.png")
+        panel(fig, (0.60, 0.53, 0.36, 0.41), "images/stack_ports.png")
+        panel(fig, (0.60, 0.06, 0.36, 0.41), "images/stack_network.png")
     else:
         fig.text(0.03, 0.95, "PICdemo02", fontsize=30, weight="bold", color="#e6edf3", va="top")
-        fig.text(0.215, 0.935, "an InP transceiver demonstrator, from chip layout to a digital twin of the boards",
+        fig.patches.append(Rectangle((0.03, 0.868), 0.05, 0.006, transform=fig.transFigure, fc=ACCENT, ec="none"))
+        fig.text(0.215, 0.935, "an InP transceiver demonstrator with a network port, a 10 Gb/s data path and a standard fibre connector",
                  fontsize=15, color="#9aa4ae", va="top")
-        top, bottom, mid = 0.76, 0.05, 0.31                # rows: the right column splits at mid
-        panel(fig, (0.03, bottom, 0.47, top - bottom), "images/stack_exploded.png", "Boards", "controller on the chip board, 3D assembly")
-        panel(fig, (0.53, mid + 0.13, 0.44, top - mid - 0.13), chip, "Chip", "2 transmitters, 1 receiver, 6.7 x 2.6 mm")
-        panel(fig, (0.53, bottom, 0.21, mid - bottom), eye, "Eye", "after 40 km, simulated", fit="contain", card=True)
-        panel(fig, (0.76, bottom, 0.21, mid - bottom), "results/ber.png", "Errors", "against 802.3 sensitivity", fit="contain", card=True)
+        top, bottom, h, w, gap = 0.76, 0.05, 0.29, 0.175, 0.02        # right: two columns, two rows
+        x1 = 0.97 - 2 * w - gap
+        panel(fig, (0.03, bottom, x1 - 0.03 - 0.03, top - bottom), "images/stack_assembled.png", "Three boards on one plate", "controller on the chip board, line card, fibre connector; 3D assembly")
+        panel(fig, (x1, top - h, w, h), "images/stack_network.png", "Network", "Ethernet, USB, 12 V")
+        panel(fig, (x1 + w + gap, top - h, w, h), "images/stack_ports.png", "Data and fibre", "module cage, 12-fibre adaptor")
+        panel(fig, (x1, bottom, w, h), chip, "Chip", "2 transmitters, 1 receiver")
+        panel(fig, (x1 + w + gap, bottom, w, h), eye, "Eye", "after 40 km, simulated", fit="contain", card=True)
     fig.savefig(path, facecolor=fig.get_facecolor())
     plt.close(fig)
 

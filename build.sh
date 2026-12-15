@@ -5,7 +5,7 @@
 #   ./build.sh linecard     line card: schematic, parts list, board rule check, fabrication files, drawings (needs KiCad 10); add ROUTE=1 to place and route it again (40 seconds)
 #   ./build.sh controller   controller schematic and its check, firmware tests (needs KiCad 10, cargo); add ROUTE=1 to place and route the board (about 12 minutes)
 #   ./build.sh standin      stand-in front end board: limits, rule check, fabrication files, drawings (needs KiCad 10); add ROUTE=1 to place and route it again (20 seconds)
-#   ./build.sh images       stacked-board renders, 3D chip view, block diagram, hero, social preview and the portrait video (needs KiCad, FreeCAD, Blender, ffmpeg; about 7 minutes)
+#   ./build.sh images       stacked-board renders, 3D chip view, block diagram, hero, social preview and the portrait video (needs KiCad, FreeCAD, Blender, ffmpeg; about 12 minutes)
 #   ./build.sh fem          heat in chip and carrier, waveguide modes and bends, modulator capacitance (femwell, scikit-fem, gmsh in .venv; about 15 minutes)
 #   ./build.sh fields       3D field check of the bond transition (needs openEMS, see pcb/bond_fieldcheck.py; about 10 minutes)
 #   ./build.sh         chip and board
@@ -116,12 +116,12 @@ if [ "${1:-}" = standin ]; then
 fi
 if [ "${1:-}" = images ]; then
   mkdir -p images/_build
-  for b in pcb/picdemo02 controller/controller; do
+  for b in pcb/picdemo02 controller/controller linecard/linecard; do
     "$KICAD/kicad-cli" pcb export glb -f --drill-origin --subst-models --include-tracks --include-pads --include-zones \
       --include-silkscreen --include-soldermask -o "images/_build/$(basename $b).glb" $b.kicad_pcb > /dev/null
   done
   "$FREECAD" images/export_parts.py > /dev/null
-  for m in assembled exploded detail; do
+  for m in assembled exploded detail ports network; do
     "$BLENDER" -b --factory-startup -P images/render_stack.py -- images/stack_$m.png $m 1920 1200 128 | grep "OK:"
   done
   "$KLAYOUT" -b -r images/export_chip.py -rd gds="$here/inp_blocks.gds" -rd dest="$here/images/_build/chip_layers.json" > /dev/null

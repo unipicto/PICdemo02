@@ -128,8 +128,8 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
   run depends on the script alone, and switches its usage statistics off.
 - Known flaws of the silkscreen, still there (the last routing run changed the name only): the first letters of "BOOTSEL" and
   "PROBE RESET" lie under the button bodies; the Ethernet module has no outline, only the two socket
-  strips and the "<JACK ETHERNET" mark, and no 3D body, so neither the pictures nor the clash check show
-  it; the RADIO header is drawn fitted and listed in the placement file although the parts list says not
+  strips and the "<JACK ETHERNET" mark, and no 3D body in the board file (the 3D assembly adds it as an
+  envelope block and checks it for clashes there); the RADIO header is drawn fitted and listed in the placement file although the parts list says not
   fitted.
 - Eight rev B runs in a row failed the width check on the 5 V feed to the cooler driver: the router had
   laid that whole trunk at pin width through bundles of signal tracks, where nothing can widen it. Then

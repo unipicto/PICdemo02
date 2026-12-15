@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 BUILD = os.path.join(HERE, "_build")
 W, H, FPS, FADE = 1080, 1920, 24, 8
-BG, INK, DIM, ACCENT = (13, 17, 23), (230, 237, 243), (139, 148, 158), (255, 160, 60)
+BG, INK, DIM, ACCENT = (7, 19, 24), (230, 237, 243), (139, 148, 158), (63, 208, 201)       # dark teal sheet, as images/make_figures.py
 FONT_DIR = os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data", "fonts", "ttf")
 BOLD = lambda size: ImageFont.truetype(os.path.join(FONT_DIR, "DejaVuSans-Bold.ttf"), size)
 REG = lambda size: ImageFont.truetype(os.path.join(FONT_DIR, "DejaVuSans.ttf"), size)
@@ -66,6 +66,7 @@ def frame(title, sub, picture, t, zoom=0.06):
     """One frame: caption on top, picture in the middle (slow zoom over the scene, t in 0..1), footer."""
     f = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(f)
+    d.rectangle((60, 104, 180, 112), fill=ACCENT)
     y = 150
     for line in wrap(d, title, BOLD(62), W - 120):
         d.text((60, y), line, font=BOLD(62), fill=INK); y += 78
@@ -101,7 +102,6 @@ def chip_frames():
 
 def main():
     margin, sens = summary("Link margin over a 10.9 dB channel"), summary("Receiver sensitivity, OMA, ideal transmitter")
-    i_demo = thermal(r"## demo.*?cooler current ([\d.]+) A")
     def load(p, light=True, crop=None):
         """A figure, cut to one panel (crop: left, top, right, bottom as fractions) so it reads on a phone."""
         img = Image.open(os.path.join(ROOT, p))
@@ -110,17 +110,19 @@ def main():
         return card(img, light)
     chip = chip_frames()
     scenes = [  # title, subtitle, picture (or a list of frames), seconds
-        ("PICdemo02", "An open indium phosphide transceiver demonstrator: chip, boards, firmware and simulations, all from code.", load("images/stack_assembled.png", False, (0.15, 0.1, 0.85, 0.9)), 4),
+        ("PICdemo02", "An open indium phosphide transceiver demonstrator, now with a network port, a 10 Gb/s data path and a standard fibre connector. All from code.",
+         load("images/stack_assembled.png", False, (0.06, 0.08, 0.98, 0.92)), 5),
+        ("A network port", "Commands and readings over Ethernet, TCP port 5025, beside the two USB ports. Read-only until a jumper on the board is fitted.",
+         load("images/stack_network.png", False, (0.1, 0.1, 0.9, 0.95)), 5),
+        ("A 10 Gb/s data path", "The line card takes a pluggable module, retimes the data and drives the modulator; three coaxial cables join it to the chip board. No processor in the data path.",
+         load("linecard/drawings/render_top.png", False, (0.2, 0.22, 0.86, 0.78)), 5),
+        ("A standard fibre connector", "A lens array at the chip, a 12-fibre ribbon with slack, a bulkhead adaptor on a bracket: a cable pushed in loads the bracket, not the cooled chip.",
+         [load("images/stack_detail.png", False), load("images/stack_ports.png", False)], 6),
         ("One chip, two transmitters and a receiver",
          "Light paths drawn from the layout file. Amber: transmitted, pulsed after the modulators. Cyan: received, split into four channels. "
          "The colours are a code: the light is 1550 nm infrared.", chip, 8),
-        ("Laid out in code", "Nazca with a demo process kit; checked in KLayout for shorts and waveguide crossings.", load("inp_blocks.png", False), 5),
-        ("Chip board and controller", "Two boards in KiCad. The controller drives 11 current sources and the cooler, with a debug probe on its USB-C port.",
+        ("Three boards in KiCad", "The controller drives 11 current sources and the cooler and plugs onto the chip board; the line card stands beside them. Every board comes from a script.",
          [load("images/stack_exploded.png", False), load("images/stack_assembled.png", False)], 6),
-        ("RF path checked in 3D", "openEMS field solution of the board-to-carrier bond hop. Blue, the design with all 11 ground wires: -10.7 dB reflection to 7.7 GHz, at the limit. Fewer ground wires fail.",
-         load("results/bond_transition.png", crop=(0, 0.07, 0.5, 1)), 5),
-        ("Heat, waveguides, electrode", "Finite elements (femwell, scikit-fem). The loop holds the carrier at 25 °C; the driven sections run warmer. The cooler needs %.2f A of its 1.5 A." % i_demo,
-         load("results/thermal.png", crop=(0.64, 0.5, 1, 1)), 5),
         ("Firmware in the loop", "The Rust control code of the board runs against models of the board: cool down, lasers on, a loose thermistor shuts everything off in 10 ms.",
          load("results/twin.png"), 5),
         ("A simulated 10 Gb/s link", "Sensitivity %.1f dBm modulation amplitude; %.1f dB margin over a 10.9 dB channel. Simulated, on assumed device values." % (sens, margin),

@@ -13,6 +13,8 @@ To be released as 0.2.0, the first version of PICdemo02. PICdemo02 continues PIC
 - Project name PICdemo02: titles, links, citation, the controller's USB name and its network host name (`picdemo02`); chip board files `pcb/picdemo02.*`, firmware image `firmware/picdemo02-controller.hex`, crates `picdemo02-control` and `picdemo02-board` at 0.2.0; the name on every board's silkscreen and title block. All four boards regenerated, the controller routed again.
 
 ### Added
+- 3D assembly (`pcb/assembly.py`): the line card on four posts on the base plate, now 302 x 166 mm; envelope blocks for the module cage with a module, the Ethernet module and the USB-C shells, which have no model in KiCad's library; all in the clash check. The card's position is an arrangement; cables between the boards are not drawn.
+- Pictures (`./build.sh images`): the three boards with the fibre connector and its ribbon; two new views, `images/stack_ports.png` and `images/stack_network.png`; hero, social preview and video on a dark teal sheet with scenes for the network port, the data path and the fibre connector. The pictures before this showed PICdemo01's boards.
 - `SECURITY.md`: scope, supported versions and private reporting through GitHub.
 - `link_sim.py`: drive swing table in `results/summary.md`; the driver requirement is 2.0 V single-ended (1.5 V is the bare minimum at the highest assumed Vpi).
 - `connector_sim.py`: fit check of a standard 12-fibre ribbon ferrule on the fibre side.

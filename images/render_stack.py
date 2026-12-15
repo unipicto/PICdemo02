@@ -1,11 +1,13 @@
-"""Render the stacked boards (chip board, controller, and the blocks pcb/assembly.py adds) with Blender.
+"""Render the assembly (chip board, controller, line card, and the blocks pcb/assembly.py adds) with Blender.
 
-    blender -b --factory-startup -P images/render_stack.py -- <out.png> [assembled|exploded|detail] [width] [height] [samples]
+    blender -b --factory-startup -P images/render_stack.py -- <out.png> [assembled|exploded|detail|ports|network] [width] [height] [samples]
 
-Inputs come from images/_build/ (see build.sh images): the two boards as KiCad GLB exports with drill-origin
-coordinates, and the added blocks as STL in mm from images/export_parts.py. The controller moves as in
-pcb/assembly.py; "exploded" lifts it a further LIFT mm so the chip board shows; "detail" looks at the chip,
-cooler and fibre ferrule with the controller hidden.
+Inputs come from images/_build/ (see build.sh images): the three boards as KiCad GLB exports with drill-origin
+coordinates, and the added blocks as STL in mm from images/export_parts.py. Controller and line card sit as in
+pcb/assembly.py. "exploded" lifts the controller a further LIFT mm so the chip board shows; "detail" looks at the
+chip, cooler and the start of the fibre connector with the controller hidden; "ports" looks from the east at the
+fibre adaptor and the module cage; "network" looks from the west at the Ethernet jack, the USB sockets and the
+supply jack.
 """
 import math
 import os
@@ -23,14 +25,16 @@ MODE = args[1] if len(args) > 1 else "assembled"
 W, H = (int(args[2]), int(args[3])) if len(args) > 3 else (1920, 1200)
 SAMPLES = int(args[4]) if len(args) > 4 else 128
 CTL = (-100.0, -35.0, 7.09)                          # pcb/assembly.py: CTL_SHIFT and z_ctl
+CARD = (159.0, -20.0, 0.0)                           # pcb/assembly.py: LC_AT; the card is turned half round
 LIFT = 34.0 if MODE == "exploded" else 0.0
 MM = 0.001
+CENTRE = Vector((0.048, 0.015, 0.0))                 # middle of the base plate
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
 
-def import_glb(name, offset):
+def import_glb(name, offset, turn=0.0):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=os.path.join(BUILD, name + ".glb"))
     new = set(bpy.data.objects) - before
@@ -40,6 +44,7 @@ def import_glb(name, offset):
         if o.parent is None:
             o.parent = root
     root.location = Vector(offset) * MM
+    root.rotation_euler = (0, 0, math.radians(turn))
     return root
 
 
@@ -54,7 +59,21 @@ def material(name, color, metallic=0.0, rough=0.5, transmission=0.0, ior=1.45):
     return m
 
 
-import_glb("picdemo02", (0, 0, 0))
+def mesh(name, verts, faces, mat, parent=None):
+    """An object from points in mm."""
+    bm = bmesh.new()
+    vs = [bm.verts.new((x * MM, y * MM, z * MM)) for x, y, z in verts]
+    for f in faces:
+        bm.faces.new([vs[i] for i in f])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    o = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(o)
+    o.parent = parent
+    o.data.materials.append(mat)
+    return o
+
 
 def stadium(name, root, x0, x1, yc, zc, width, height, mat):
     """A USB-C shell: stadium profile in y-z, extruded along x (mm, in the board's drill-origin frame)."""
@@ -65,28 +84,30 @@ def stadium(name, root, x0, x1, yc, zc, width, height, mat):
     for k in range(13):
         a = -math.pi / 2 + math.pi * k / 12
         pts.append((yc + width / 2 - r + r * math.cos(a), zc + r * math.sin(a)))
-    bm = bmesh.new()
-    face = bm.faces.new([bm.verts.new((x0 * MM, y * MM, z * MM)) for y, z in pts])
-    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
-    bmesh.ops.translate(bm, vec=((x1 - x0) * MM, 0, 0), verts=[v for v in ext["geom"] if isinstance(v, bmesh.types.BMVert)])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    o = bpy.data.objects.new(name, me)
-    scene.collection.objects.link(o)
-    o.parent = root
-    o.data.materials.append(mat)
+    n = len(pts)
+    verts = [(x0, y, z) for y, z in pts] + [(x1, y, z) for y, z in pts]
+    faces = [list(range(n)), list(range(n, 2 * n))] + [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)]
+    return mesh(name, verts, faces, mat, root)
 
 
+def opening(name, x, y0, y1, z0, z1, mat):
+    """A dark port opening: a thin plate just proud of a face that looks along x (pictorial, not in the 3D model)."""
+    d = 0.06
+    v = [(x + sx * d, y, z) for sx in (-1, 1) for y, z in ((y0, z0), (y1, z0), (y1, z1), (y0, z1))]
+    return mesh(name, v, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat)
+
+
+import_glb("picdemo02", (0, 0, 0))
+steel = material("steel", (0.78, 0.79, 0.81), metallic=0.75, rough=0.34)
+slot = material("slot", (0.01, 0.01, 0.012), rough=0.6)
 if MODE != "detail":
     ctl = import_glb("controller", (CTL[0], CTL[1], CTL[2] + LIFT))
     # shortcut: KiCad's library has no 3D model for the USB-C footprint J2 / J5 (HRO TYPE-C-31-M-12); a plain
     # 8.94 x 3.26 mm shell stands in at each footprint, the opening at the board edge. Replace if a model turns up.
-    steel = material("steel", (0.78, 0.79, 0.81), metallic=0.75, rough=0.34)
-    slot = material("slot", (0.01, 0.01, 0.012), rough=0.6)
     for y in (47.95, 71.95):                         # controller/controller.kicad_pcb J2, J5, drill-origin frame
         stadium("usb_c_shell", ctl, -0.6, 6.75, y, 1.6 + 1.63, 8.94, 3.26, steel)
         stadium("usb_c_slot", ctl, -0.65, -0.55, y, 1.6 + 1.63, 8.34, 2.56, slot)
+    import_glb("linecard", CARD, 180.0)
 
 # solder mask reads better a little glossier than KiCad's export material
 for m in bpy.data.materials:
@@ -94,60 +115,109 @@ for m in bpy.data.materials:
     if b and b.inputs["Metallic"].default_value < 0.5:
         b.inputs["Roughness"].default_value = min(b.inputs["Roughness"].default_value, 0.45)
 
-PARTS = {   # name prefix: material
+brass = material("brass", (0.75, 0.62, 0.36), metallic=1.0, rough=0.3)
+PARTS = {   # name prefix: material; the longer prefix first where one starts another
     "chip_InP": material("InP", (0.08, 0.09, 0.11), metallic=0.6, rough=0.18),
     "receive_amplifier_die": material("die", (0.20, 0.21, 0.24), metallic=0.5, rough=0.25),
     "carrier_AlN": material("AlN", (0.78, 0.76, 0.72), rough=0.55),
     "cooler": material("cooler", (0.92, 0.92, 0.90), rough=0.6),
     "lens_ferrule": material("glass", (0.85, 0.93, 1.0), rough=0.03, transmission=1.0, ior=1.5),
-    "base_plate": material("aluminium", (0.10, 0.11, 0.12), metallic=1.0, rough=0.38),
+    "fibre_lens_plate": material("glass2", (0.85, 0.93, 1.0), rough=0.03, transmission=1.0, ior=1.5),
+    "ribbon_ferrule": material("ferrule", (0.16, 0.16, 0.17), rough=0.4),
+    "plug_boot": material("boot", (0.02, 0.02, 0.022), rough=0.7),
+    "connector_plug": material("plug", (0.03, 0.26, 0.10), rough=0.4),          # green: the usual colour of angled single-mode
+    "bulkhead_adaptor": material("adaptor", (0.02, 0.17, 0.07), rough=0.45),
+    "connector_bracket": material("bracket", (0.46, 0.48, 0.50), metallic=1.0, rough=0.45),
+    "base_plate": material("aluminium", (0.10, 0.11, 0.12), metallic=1.0, rough=0.55),
     "pedestal": material("copper", (0.80, 0.48, 0.32), metallic=1.0, rough=0.3),
-    "controller_post": material("posts", (0.75, 0.62, 0.36), metallic=1.0, rough=0.3),
+    "controller_post": brass,
+    "linecard_post": brass,
     "board_spacer": material("nylon", (0.88, 0.87, 0.82), rough=0.65),
-    "spacer": material("spacers", (0.75, 0.62, 0.36), metallic=1.0, rough=0.3),
+    "spacer": brass,
+    "module_cage": material("cage", (0.50, 0.51, 0.53), metallic=1.0, rough=0.34),
+    "pluggable_module": material("module", (0.24, 0.25, 0.27), metallic=1.0, rough=0.5),
+    "ethernet_module_board": material("module_board", (0.05, 0.22, 0.13), rough=0.45),
+    "ethernet_module_header": material("header", (0.02, 0.02, 0.022), rough=0.6),
+    "ethernet_jack": material("shield", (0.48, 0.49, 0.51), metallic=1.0, rough=0.38),
 }
+box = {}
 for f in sorted(os.listdir(os.path.join(BUILD, "parts"))):
     name = f[:-4]
     bpy.ops.wm.stl_import(filepath=os.path.join(BUILD, "parts", f), global_scale=MM)
     o = bpy.context.selected_objects[0]
     o.name = name
+    co = [o.matrix_basis @ v.co for v in o.data.vertices]      # the import scales the object, not its points
+    box[name] = [f(c[k] for c in co) / MM for f in (min, max) for k in range(3)]     # x0, y0, z0, x1, y1, z1 in mm
+    if name == "ribbon":
+        bpy.data.objects.remove(o)                   # the block is the space the bow takes; the ribbon itself is drawn below
+        continue
     o.data.materials.append(next(m for k, m in PARTS.items() if name.startswith(k)))
-    if name.startswith(("board_spacer", "controller_post")) and MODE == "detail" or name.startswith("board_spacer") and LIFT:
+    on_ctl = name.startswith("ethernet_")            # plugged into the controller: it moves and hides with it
+    if on_ctl:
+        o.location.z += LIFT * MM
+    if MODE == "detail" and (on_ctl or name.startswith(("board_spacer", "controller_post", "linecard_post", "module_cage", "pluggable_module"))) or name.startswith("board_spacer") and LIFT:
         o.hide_render = True                         # they sit between the boards; in the exploded view they float
 
-# floor, a soft studio world and three area lights
-bpy.ops.mesh.primitive_plane_add(size=4.0, location=(-0.033, 0.03, -0.0081))
-floor = bpy.context.object
-floor.data.materials.append(material("floor", (0.055, 0.06, 0.07), rough=0.85))
+# The fibre ribbon: one cosine wave between ferrule and boot, as pcb/assembly.py works it out.
+x0, y0, z0, x1, y1, z1 = box["ribbon"]
+T, N = 0.4, 48
+pts = [(x0 + (x1 - x0) * k / N, z0 + (z1 - z0 - T) * (1 - math.cos(2 * math.pi * k / N)) / 2) for k in range(N + 1)]
+verts = [(x, y, z + dz) for x, z in pts for y in (y0, y1) for dz in (0.0, T)]
+faces = [q for k in range(N) for q in ((4 * k, 4 * k + 2, 4 * k + 6, 4 * k + 4), (4 * k + 1, 4 * k + 3, 4 * k + 7, 4 * k + 5),
+                                       (4 * k, 4 * k + 1, 4 * k + 5, 4 * k + 4), (4 * k + 2, 4 * k + 3, 4 * k + 7, 4 * k + 6))]
+mesh("ribbon", verts, faces, material("ribbon", (0.86, 0.80, 0.42), rough=0.35))
+# Port openings, pictorial: the fibre adaptor, the module's two fibre ports, the Ethernet jack.
+b = box["bulkhead_adaptor"]
+opening("adaptor_port", b[3], (b[1] + b[4]) / 2 - 5.2, (b[1] + b[4]) / 2 + 5.2, (b[2] + b[5]) / 2 - 2.0, (b[2] + b[5]) / 2 + 2.0, slot)
+if MODE != "detail":
+    b = box["pluggable_module"]
+    for side in (-1, 1):
+        yc = (b[1] + b[4]) / 2 + side * 3.1
+        opening("module_port", b[3], yc - 2.4, yc + 2.4, b[2] + 1.6, b[5] - 1.6, slot)
+    b = box["ethernet_jack"]
+    opening("jack_port", b[0], (b[1] + b[4]) / 2 - 5.9, (b[1] + b[4]) / 2 + 5.9, b[2] + LIFT + 2.2, b[2] + LIFT + 10.4, slot)
+
+# A dark bench: a floor that mirrors a little, a nearly black room, a warm key light and two cool, coloured rims.
+bpy.ops.mesh.primitive_plane_add(size=6.0, location=(CENTRE.x, CENTRE.y, -0.0081))
+bpy.context.object.data.materials.append(material("floor", (0.012, 0.014, 0.018), rough=0.5))
 world = bpy.data.worlds.new("studio")
 scene.world = world
 world.use_nodes = True
-world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.012, 0.014, 0.018, 1)
+world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.004, 0.006, 0.010, 1)
 world.node_tree.nodes["Background"].inputs["Strength"].default_value = 1.0
+
+VIEWS = {   # target (m), azimuth and elevation (degrees), distance (m), focal length (mm), f-stop, light scale
+    "assembled": ((0.044, 0.008, 0.004), -34, 33, 0.74, 70, 11, 1.0),
+    "exploded": ((0.044, 0.008, 0.018), -34, 29, 0.80, 70, 11, 1.0),
+    "detail": ((0.0345, 0.030, 0.0018), -60, 36, 0.105, 70, 32, 1.0),
+    "ports": ((0.170, -0.012, 0.006), -68, 17, 0.36, 70, 16, 1.0),
+    "network": ((-0.096, 0.012, 0.018), 68, 20, 0.40, 70, 16, 1.0),
+}
+target, az, el, dist, lens, fstop, gain = VIEWS[MODE]
+target, az, el = Vector(target), math.radians(az), math.radians(el)
 
 
 def light(name, energy, size, loc, color=(1, 1, 1)):
     d = bpy.data.lights.new(name, "AREA")
-    d.energy, d.size, d.color = energy, size, color
+    d.energy, d.size, d.color = energy * gain, size, color
     o = bpy.data.objects.new(name, d)
     scene.collection.objects.link(o)
-    o.location = loc
-    o.rotation_euler = (Vector((-0.033, 0.03, 0.0)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    o.location = CENTRE + Vector(loc)
+    o.rotation_euler = (CENTRE - o.location).to_track_quat("-Z", "Y").to_euler()
 
 
-light("key", 7, 0.25, (0.20, -0.25, 0.30), (1.0, 0.96, 0.9))
-light("fill", 2, 0.5, (-0.35, -0.15, 0.20), (0.85, 0.9, 1.0))
-light("rim", 6, 0.2, (-0.10, 0.40, 0.18), (0.9, 0.95, 1.0))
+light("key", 9, 0.35, (0.30, -0.36, 0.42), (1.0, 0.95, 0.88))
+light("fill", 2, 0.7, (-0.50, -0.20, 0.28), (0.80, 0.88, 1.0))
+light("rim_teal", 4.5, 0.30, (-0.16, 0.56, 0.24), (0.25, 0.95, 0.85))
+light("rim_blue", 3.5, 0.30, (0.52, 0.30, 0.16), (0.35, 0.55, 1.0))
 
-target = Vector((0.0305, 0.030, 0.0018)) if MODE == "detail" else Vector((-0.030, 0.030, 0.012 if LIFT else 0.004))
 cam_d = bpy.data.cameras.new("cam")
-cam_d.lens = 70
+cam_d.lens = lens
 cam_d.clip_start = 0.001                              # the default 0.1 m cuts the close-up
 cam_d.dof.use_dof = True
-cam_d.dof.aperture_fstop = 32 if MODE == "detail" else 11
+cam_d.dof.aperture_fstop = fstop
 cam = bpy.data.objects.new("cam", cam_d)
 scene.collection.objects.link(cam)
-az, el, dist = (math.radians(-62), math.radians(38), 0.085) if MODE == "detail" else (math.radians(-38), math.radians(30 if LIFT else 34), 0.52)
 cam.location = target + dist * Vector((math.sin(az) * math.cos(el) * -1, -math.cos(az) * math.cos(el), math.sin(el)))
 cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam_d.dof.focus_distance = (target - cam.location).length

@@ -15,6 +15,7 @@ board's copper is at least a minor version.
 - Open: the cooler's lead exit (pads under the carrier's facet end), the hot side's rise over the base plate, price and delivery.
 
 ### Added
+- Picture `images/stack_cooler.png`: pedestal, cooler, carrier and chip lifted apart, with labels (`images/render_stack.py` mode `cooler`, `images/stack_post.py`). The cooler is hidden in every other view; the README's close-up caption now says so.
 - Zenodo DOI for all versions (https://doi.org/10.5281/zenodo.25247386) in the README badge, how-to-cite and `CITATION.cff`.
 
 ## [0.2.0] - 2026-12-15

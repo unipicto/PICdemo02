@@ -1,20 +1,23 @@
 """Render the assembly (chip board, controller, line card, and the blocks pcb/assembly.py adds) with Blender.
 
-    blender -b --factory-startup -P images/render_stack.py -- <out.png> [assembled|exploded|detail|ports|network] [width] [height] [samples]
+    blender -b --factory-startup -P images/render_stack.py -- <out.png> [assembled|exploded|detail|ports|network|cooler] [width] [height] [samples]
 
 Inputs come from images/_build/ (see build.sh images): the three boards as KiCad GLB exports with drill-origin
 coordinates, and the added blocks as STL in mm from images/export_parts.py. Controller and line card sit as in
 pcb/assembly.py. "exploded" lifts the controller a further LIFT mm so the chip board shows; "detail" looks at the
 chip, cooler and the start of the fibre connector with the controller hidden; "ports" looks from the east at the
 fibre adaptor and the module cage; "network" looks from the west at the Ethernet jack, the USB sockets and the
-supply jack.
+supply jack. "cooler" shows what the notch hides: pedestal, cooler, carrier and chip alone on the base plate, each
+lifted off the one below (STACK); it also writes <out>_labels.json for images/stack_post.py.
 """
+import json
 import math
 import os
 import sys
 
 import bmesh
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +31,14 @@ CTL = (-100.0, -35.0, 7.09)                          # pcb/assembly.py: CTL_SHIF
 CARD = (159.0, -20.0, 0.0)                           # pcb/assembly.py: LC_AT; the card is turned half round
 LIFT = 34.0 if MODE == "exploded" else 0.0
 MM = 0.001
+CLOSE = MODE in ("detail", "cooler")                 # no controller, no line card
+# "cooler": part, lift in mm, label and the side the label stands on (1 east, -1 west); sizes from pcb/assembly.py
+STACK = {"pedestal": (0.0, "pedestal with a boss,\non the base plate", 1),
+         "cooler_hot_plate": (1.6, "hot plate 4.1 x 8.5 mm\nwith the two terminal pads", 1), "cooler_pads": (1.6, None, 1),
+         "cooler_pellets": (2.7, "84 pellets (42 couples)", 1),
+         "cooler_cold_plate": (3.8, "cold plate 4.1 x 7.3 mm", 1),
+         "carrier_AlN": (5.2, "carrier 8.2 x 4.2 mm,\naluminium nitride", 1),
+         "chip_InP": (6.6, "chip 6.65 x 2.6 mm", 1), "receive_amplifier_die": (6.6, "receive\namplifier die", -1)}
 CENTRE = Vector((0.048, 0.015, 0.0))                 # middle of the base plate
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -100,7 +111,7 @@ def opening(name, x, y0, y1, z0, z1, mat):
 import_glb("picdemo02", (0, 0, 0))
 steel = material("steel", (0.78, 0.79, 0.81), metallic=0.75, rough=0.34)
 slot = material("slot", (0.01, 0.01, 0.012), rough=0.6)
-if MODE != "detail":
+if not CLOSE:
     ctl = import_glb("controller", (CTL[0], CTL[1], CTL[2] + LIFT))
     # shortcut: KiCad's library has no 3D model for the USB-C footprint J2 / J5 (HRO TYPE-C-31-M-12); a plain
     # 8.94 x 3.26 mm shell stands in at each footprint, the opening at the board edge. Replace if a model turns up.
@@ -121,7 +132,7 @@ PARTS = {   # name prefix: material; the longer prefix first where one starts an
     "receive_amplifier_die": material("die", (0.20, 0.21, 0.24), metallic=0.5, rough=0.25),
     "carrier_AlN": material("AlN", (0.78, 0.76, 0.72), rough=0.55),
     "cooler_pellets": material("pellets", (0.42, 0.43, 0.46), metallic=1.0, rough=0.42),
-    "cooler_pads": material("gold", (0.83, 0.62, 0.25), metallic=1.0, rough=0.3),
+    "cooler_pads": material("gold", (0.83, 0.62, 0.25), metallic=0.35, rough=0.45),          # mostly matt: a gold mirror shows the teal lights as green
     "cooler": material("cooler", (0.92, 0.92, 0.90), rough=0.6),               # its two ceramic plates
     "lens_ferrule": material("glass", (0.85, 0.93, 1.0), rough=0.03, transmission=1.0, ior=1.5),
     "fibre_lens_plate": material("glass2", (0.85, 0.93, 1.0), rough=0.03, transmission=1.0, ior=1.5),
@@ -157,7 +168,7 @@ for f in sorted(os.listdir(os.path.join(BUILD, "parts"))):
     on_ctl = name.startswith("ethernet_")            # plugged into the controller: it moves and hides with it
     if on_ctl:
         o.location.z += LIFT * MM
-    if MODE == "detail" and (on_ctl or name.startswith(("board_spacer", "controller_post", "linecard_post", "module_cage", "pluggable_module"))) or name.startswith("board_spacer") and LIFT:
+    if CLOSE and (on_ctl or name.startswith(("board_spacer", "controller_post", "linecard_post", "module_cage", "pluggable_module"))) or name.startswith("board_spacer") and LIFT:
         o.hide_render = True                         # they sit between the boards; in the exploded view they float
 
 # The fibre ribbon: one cosine wave between ferrule and boot, as pcb/assembly.py works it out.
@@ -171,13 +182,20 @@ mesh("ribbon", verts, faces, material("ribbon", (0.86, 0.80, 0.42), rough=0.35))
 # Port openings, pictorial: the fibre adaptor, the module's two fibre ports, the Ethernet jack.
 b = box["bulkhead_adaptor"]
 opening("adaptor_port", b[3], (b[1] + b[4]) / 2 - 5.2, (b[1] + b[4]) / 2 + 5.2, (b[2] + b[5]) / 2 - 2.0, (b[2] + b[5]) / 2 + 2.0, slot)
-if MODE != "detail":
+if not CLOSE:
     b = box["pluggable_module"]
     for side in (-1, 1):
         yc = (b[1] + b[4]) / 2 + side * 3.1
         opening("module_port", b[3], yc - 2.4, yc + 2.4, b[2] + 1.6, b[5] - 1.6, slot)
     b = box["ethernet_jack"]
     opening("jack_port", b[0], (b[1] + b[4]) / 2 - 5.9, (b[1] + b[4]) / 2 + 5.9, b[2] + LIFT + 2.2, b[2] + LIFT + 10.4, slot)
+
+if MODE == "cooler":                                 # the stack alone on the plate, pulled apart
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.name not in STACK and o.name != "base_plate":
+            o.hide_render = True
+    for name, (lift, text, side) in STACK.items():
+        bpy.data.objects[name].location.z += lift * MM
 
 # A dark bench: a floor that mirrors a little, a nearly black room, a warm key light and two cool, coloured rims.
 bpy.ops.mesh.primitive_plane_add(size=6.0, location=(CENTRE.x, CENTRE.y, -0.0081))
@@ -194,6 +212,7 @@ VIEWS = {   # target (m), azimuth and elevation (degrees), distance (m), focal l
     "detail": ((0.0345, 0.030, 0.0018), -60, 36, 0.105, 70, 32, 1.0),
     "ports": ((0.170, -0.012, 0.006), -68, 17, 0.36, 70, 16, 1.0),
     "network": ((-0.096, 0.012, 0.018), 68, 20, 0.40, 70, 16, 1.0),
+    "cooler": ((0.0345, 0.030, 0.0030), -42, 30, 0.13, 140, 128, 0.7),
 }
 target, az, el, dist, lens, fstop, gain = VIEWS[MODE]
 target, az, el = Vector(target), math.radians(az), math.radians(el)
@@ -233,5 +252,15 @@ scene.render.resolution_x, scene.render.resolution_y = W, H
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
 scene.render.filepath = OUT
+if MODE == "cooler":                                 # where each label's leader starts: the middle of the part's end face, in pixels
+    bpy.context.view_layer.update()
+    labels = []
+    for name, (lift, text, side) in STACK.items():
+        if text:
+            x0, y0, z0, x1, y1, z1 = box[name]
+            u, v, _ = world_to_camera_view(scene, cam, Vector(((x1 if side > 0 else x0), (y0 + y1) / 2, (z0 + z1) / 2 + lift)) * MM)
+            labels.append({"text": text, "side": side, "x": u * W, "y": (1 - v) * H})
+    with open(OUT[:-4] + "_labels.json", "w") as f:
+        json.dump({"labels": labels}, f)
 bpy.ops.render.render(write_still=True)
 print("OK:", OUT)

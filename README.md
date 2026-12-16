@@ -131,11 +131,17 @@ All rendered from the design files by `./build.sh images`; nothing here is a pho
 | ![Data and fibre ports](images/stack_ports.png) | ![Network side](images/stack_network.png) |
 | The east side: the line card's module cage with a module in it, and the 12-fibre bulkhead adaptor | The west side: supply jack, two USB-C sockets and the plug-in Ethernet module |
 | ![Chip close-up](images/stack_detail.png) | ![Controller board, top](controller/drawings/render_top.png) |
-| The chip on its carrier and cooler, the lens array at the facet and the start of the fibre connector (bond wires not modelled) | Controller board from KiCad; the USB-C footprints on the left edge have no 3D model there |
+| The chip on its carrier, the lens array at the facet and the start of the fibre connector; the cooler lies hidden in the notch under the carrier, see below (bond wires not modelled) | Controller board from KiCad; the USB-C footprints on the left edge have no 3D model there |
 | ![Bond diagram](pcb/drawings/bond_diagram.png) | ![Current sources, simulated](results/current_source.png) |
 | Bond diagram: chip, carrier, receive amplifier die and board | Current source circuit simulation: set point to current, step response |
 
 The USB-C sockets in the 3D views are plain stand-in shells: KiCad's library has no 3D model for their footprint.
+
+![The stack under the chip, pulled apart: pedestal, cooler, carrier and chip](images/stack_cooler.png)
+
+What the notch hides, lifted apart: the pedestal with its boss, the cooler's hot plate with the two terminal pads,
+its 84 pellets and cold plate, the carrier, and on it the chip and the receive amplifier die. Assembled, the cooler is
+0.9 mm high and lies inside the board's thickness. Pellet grid and pad size are drawn, not taken from the maker's drawing.
 
 ## Files
 
@@ -227,7 +233,7 @@ Every figure and table is written by a script in this repository; none is drawn 
 | `standin/` board, parts list, drawings, fabrication files | `standin/make_board.py`, `limits.py` | `standin` (board with `ROUTE=1`) |
 | `linecard/` schematic, board, parts list, drawings, fabrication files | `linecard/circuit.py`, `controller/make_schematic.py linecard`, `linecard/make_board.py` | `linecard` (board with `ROUTE=1`) |
 | `controller/` schematic, board, fabrication files | `controller/make_schematic.py`, `make_board.py`, `autoroute.py` | `controller` (board with `ROUTE=1`) |
-| `images/stack_*.png`, `chip_3d.png`, `block_diagram.png`, `hero.png`, `social_preview.png`, video | `images/render_stack.py`, `render_chip.py`, `chip_post.py`, `make_figures.py`, `make_video.py` | `images` |
+| `images/stack_*.png`, `chip_3d.png`, `block_diagram.png`, `hero.png`, `social_preview.png`, video | `images/render_stack.py`, `stack_post.py`, `render_chip.py`, `chip_post.py`, `make_figures.py`, `make_video.py` | `images` |
 
 The committed results were produced on Windows 11 with Python 3.13.5, Nazca 0.6.1, KiCad 10.0.8,
 KLayout 0.30, openEMS 0.37, FreeCAD 1.1, Blender 5.3 and Rust 1.99. `requirements-lock.txt` records

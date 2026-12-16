@@ -124,6 +124,8 @@ if [ "${1:-}" = images ]; then
   for m in assembled exploded detail ports network; do
     "$BLENDER" -b --factory-startup -P images/render_stack.py -- images/stack_$m.png $m 1920 1200 128 | grep "OK:"
   done
+  "$BLENDER" -b --factory-startup -P images/render_stack.py -- images/_build/stack_cooler.png cooler 1920 1200 128 | grep "OK:"
+  "$PY" images/stack_post.py images/_build/stack_cooler.png images/_build/stack_cooler_labels.json images/stack_cooler.png
   "$KLAYOUT" -b -r images/export_chip.py -rd gds="$here/inp_blocks.gds" -rd dest="$here/images/_build/chip_layers.json" > /dev/null
   "$BLENDER" -b --factory-startup -P images/render_chip.py -- "$here/images/_build/chip" still 1920 1080 | grep "OK:"
   "$PY" images/chip_post.py images/_build/chip.png images/_build/chip_labels.json images/chip_3d.png

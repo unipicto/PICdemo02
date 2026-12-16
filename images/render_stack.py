@@ -34,9 +34,9 @@ MM = 0.001
 CLOSE = MODE in ("detail", "cooler")                 # no controller, no line card
 # "cooler": part, lift in mm, label and the side the label stands on (1 east, -1 west); sizes from pcb/assembly.py
 STACK = {"pedestal": (0.0, "pedestal with a boss,\non the base plate", 1),
-         "cooler_hot_plate": (1.6, "hot plate 4.1 x 8.5 mm\nwith the two terminal pads", 1), "cooler_pads": (1.6, None, 1),
+         "cooler_hot_plate": (1.6, "hot plate 8.5 x 4.1 mm\nwith the two terminal pads", 1), "cooler_pads": (1.6, None, 1),
          "cooler_pellets": (2.7, "84 pellets (42 couples)", 1),
-         "cooler_cold_plate": (3.8, "cold plate 4.1 x 7.3 mm", 1),
+         "cooler_cold_plate": (3.8, "cold plate 7.3 x 4.1 mm", 1),
          "carrier_AlN": (5.2, "carrier 8.2 x 4.2 mm,\naluminium nitride", 1),
          "chip_InP": (6.6, "chip 6.65 x 2.6 mm", 1), "receive_amplifier_die": (6.6, "receive\namplifier die", -1)}
 CENTRE = Vector((0.048, 0.015, 0.0))                 # middle of the base plate

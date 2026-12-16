@@ -13,7 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 TITLE = "PICdemo02: the stack under the chip, pulled apart"
-NOTE = ("Drawn from pcb/assembly.py. Assembled, the cooler is 0.9 mm high and lies hidden in the board's notch, the chip level with the board.\n"
+NOTE = ("Drawn from pcb/assembly.py. Assembled, the cooler is 0.9 mm high and lies hidden in the board's notch; the carrier's top is level with the board's.\n"
         "Pellet grid and pad size are drawn, not taken from the maker's drawing; the cooler's leads are not drawn.")
 
 

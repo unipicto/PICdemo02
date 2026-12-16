@@ -7,7 +7,7 @@
 "U1","InP_TRX_demo_revB","the InP chip, inp_blocks.gds (built in a multi-project wafer run)","1"
 "","carrier","custom AlN carrier, pcb/carrier/carrier.gds","1"
 "","receive amplifier","ONET8551T bare die (10 Gb/s limiting transimpedance amplifier)","1"
-"","thermoelectric cooler","generic, about 8 x 8 mm, 3 W at 30 K, 1.5 A","1"
+"","thermoelectric cooler","1MD04-042-03: 42 couples, cold plate 4.1 x 7.3 mm, hot plate 4.1 x 8.5 mm, 0.9 mm high; order with both faces metallised for soldering and with wire leads; 3.5 W at a 30 K difference inside the driver's 1.5 A and 3 V (results/thermal.txt)","1"
 "","thermistor","generic 10 kohm NTC, 1 %, B about 3950, 0402","1"
 "","bond wire","25 um gold wire, 63 positions (pcb/drawings/bond_diagram.pdf)","1"
 "","lens arrays","chip-side lens array and fibre-side lens plate, see connector_notes.md","1"

@@ -6,7 +6,8 @@ Run with FreeCAD's command-line Python:  "<FreeCAD>/bin/freecadcmd" pcb/assembly
 
 Coordinates are those of pcb/picdemo02.step: mm, origin at the board's south-west
 corner, board bottom at z = 0. The added parts are plain blocks at nominal size; they
-show fit and stack height, they are not manufacturing models.
+show fit and stack height, they are not manufacturing models. The cooler is drawn with
+its two plates, its pellets and its terminal pads, at the sizes of the part in bom.csv.
 """
 import math
 import os
@@ -21,7 +22,16 @@ T_PCB = 1.6
 NOTCH = (25.2, 27.7, 34.0, 32.3)
 CHIP_XY, CHIP = (27.0, 28.7), (6.65, 2.6, 0.35)          # cleaved length, width, thickness (assumed, as in the README)
 DIE = (25.89, 30.03, 1.04, 0.87, 0.203)                  # receive amplifier die, from make_carrier.py: x, y, length, width, thickness
-CARRIER_T, TEC_T, GAP, PLATE_T = 0.635, 1.9, 0.2, 4.0
+CARRIER_T, GAP, PLATE_T = 0.635, 0.2, 4.0
+# The cooler of bom.csv, from its data sheet: cold and hot plate (length, width), plate thickness, height, and the
+# pellets' edge and count. The hot plate is 1.2 mm longer at one end and carries the two terminal pads there. That
+# end points east: the notch is closed to the west, so the leads can only leave east. The cold plate then lies under
+# the amplifier die, the thermistor and every driven section, and the carrier's facet end stands 0.9 mm clear of it.
+# Pellet grid, pad size and pad thickness are drawn to look right, they are not from the maker's drawing; the
+# leads to J13 are not drawn.
+TEC_COLD, TEC_HOT, TEC_PLATE, TEC_T, PELLET, PELLETS = (7.3, 4.1), (8.5, 4.1), 0.25, 0.9, 0.4, (14, 6)
+TEC_PAD = (1.0, 1.5, 0.05)
+BOSS = 1.0                                               # the pedestal's top is a boss as large as the hot plate: 0.9 mm of cooler does not reach below the board
 STANDOFF = 4.0                                           # board bottom to plate: the header pins reach 3 mm below the board
 LENS_Y, CHIP_LENS = 1.425, (0.2, 2.45, 1.25)             # lens array centre on the chip; chip-side lens array length, width, height
 # The optical connector, from connector_sim.py: 0.5 mm gap, fibre-side lens plate 0.688 mm thick, the ribbon ferrule's
@@ -109,7 +119,26 @@ x0, y0 = NOTCH[0] + GAP, NOTCH[1] + GAP
 facet = CHIP_XY[0] + CHIP[0]
 x1 = facet - 0.05                                        # the facet overhangs the carrier so the ferrule can come close
 carrier = block("carrier_AlN", x0, y0, z_carrier, x1 - x0, NOTCH[3] - NOTCH[1] - 2 * GAP, CARRIER_T)
-tec = block("cooler", x0, y0, z_tec, x1 - x0, NOTCH[3] - NOTCH[1] - 2 * GAP, TEC_T)
+y_mid = (NOTCH[1] + NOTCH[3]) / 2
+y_tec, z_gap = y_mid - TEC_HOT[1] / 2, z_tec + TEC_PLATE
+hot = block("cooler_hot_plate", x0, y_tec, z_tec, *TEC_HOT, TEC_PLATE)
+cold = block("cooler_cold_plate", x0, y_tec, z_carrier - TEC_PLATE, *TEC_COLD, TEC_PLATE)
+
+
+def group(name, boxes):
+    """Several boxes (x, y, z, dx, dy, dz) as one part: the clash check then takes them in one go."""
+    obj = doc.addObject("Part::Feature", name)
+    obj.Shape = Part.makeCompound([Part.makeBox(*b[3:], FreeCAD.Vector(*b[:3])) for b in boxes])
+    return obj
+
+
+# the pellets fill the space between the plates: their solder and conductor strips are drawn into them
+pitch = (TEC_COLD[0] / PELLETS[0], TEC_COLD[1] / PELLETS[1])
+pellets = group("cooler_pellets", [(x0 + (i + 0.5) * pitch[0] - PELLET / 2, y_tec + (j + 0.5) * pitch[1] - PELLET / 2, z_gap, PELLET, PELLET, TEC_T - 2 * TEC_PLATE)
+                                   for i in range(PELLETS[0]) for j in range(PELLETS[1])])
+x_pad = x0 + TEC_COLD[0] + (TEC_HOT[0] - TEC_COLD[0] - TEC_PAD[0]) / 2
+pads = group("cooler_pads", [(x_pad, y_mid + side * (TEC_PAD[1] / 2 + 0.2) - TEC_PAD[1] / 2, z_gap, *TEC_PAD) for side in (-1, 1)])
+tec = [hot, pellets, cold, pads]
 chip = block("chip_InP", CHIP_XY[0], CHIP_XY[1], z_chip, *CHIP)
 die = block("receive_amplifier_die", DIE[0], DIE[1], T_PCB, *DIE[2:])
 z_beam, y_beam = z_chip + CHIP[2], CHIP_XY[1] + LENS_Y        # the waveguides are at the chip top
@@ -143,7 +172,11 @@ bracket = doc.addObject("Part::Feature", "connector_bracket")
 bracket.Shape = upright.fuse(foot).cut(adaptor.Shape)
 optics = [fibre_lens, mt, ribbon, boot, plug, adaptor, bracket]
 plate = block("base_plate", -103.0, PLATE_SOUTH, -STANDOFF - PLATE_T, math.ceil(x_out + 4.0) + 103.0, 98.0 - PLATE_SOUTH, PLATE_T)   # under the three boards and the connector bracket
-pedestal = block("pedestal", x0 - 1.0, y0 - 1.0, -STANDOFF, NOTCH[2] - x0 + 4.0, NOTCH[3] - NOTCH[1] - 2 * GAP + 2.0, z_tec + STANDOFF)
+# The pedestal is wider than the notch, so it stays under the board and only a boss under the hot plate comes up to the cooler.
+z_ped = z_tec - BOSS
+pedestal = doc.addObject("Part::Feature", "pedestal")
+pedestal.Shape = Part.makeBox(NOTCH[2] - x0 + 4.0, NOTCH[3] - NOTCH[1] - 2 * GAP + 2.0, z_ped + STANDOFF, FreeCAD.Vector(x0 - 1.0, y0 - 1.0, -STANDOFF)).fuse(
+    Part.makeBox(*TEC_HOT, BOSS, FreeCAD.Vector(x0, y_tec, z_ped)))
 spacers = [block("spacer%d" % (i + 1), x - 3.0, y - 3.0, -STANDOFF, 6.0, 6.0, STANDOFF) for i, (x, y) in enumerate(((2.5, 48.0), (2.5, 12.0), (13.0, 42.0), (13.0, 18.0)))]
 upper = [block("board_spacer%d" % (i + 1), x - 2.5, y - 2.5, T_PCB, 5.0, 5.0, z_ctl - T_PCB) for i, (x, y) in enumerate(SHARED_HOLES)]
 posts = [block("controller_post%d" % (i + 1), x - 3.0, y - 3.0, -STANDOFF, 6.0, 6.0, z_ctl + STANDOFF) for i, (x, y) in enumerate(CTL_CORNERS)]
@@ -172,7 +205,7 @@ doc.recompute()
 # self-check: nothing added may cut into the board or a connector, and the stack must close on the plate
 pcb = max(solids, key=lambda shape: shape.Volume)
 assert abs(pcb.BoundBox.ZLength - T_PCB) < 0.2 and abs(pcb.BoundBox.XLength - 34.0) < 0.1, "largest solid is not the bare board"
-added = [carrier, tec, chip, die, ferrule, plate, pedestal] + spacers + upper + posts + optics
+added = [carrier, chip, die, ferrule, plate, pedestal] + tec + spacers + upper + posts + optics
 for part in added:
     for shape in solids:
         if shape is pcb and part in spacers + upper:
@@ -181,15 +214,24 @@ for part in added:
 for i, a in enumerate(added):
     for b in added[i + 1:]:
         assert a.Shape.common(b.Shape).Volume < 1e-6, a.Name + " cuts into " + b.Name
-assert abs(tec.Shape.BoundBox.ZMin - pedestal.Shape.BoundBox.ZMax) < 1e-6 and abs(pedestal.Shape.BoundBox.ZMin - plate.Shape.BoundBox.ZMax) < 1e-6
+assert abs(hot.Shape.BoundBox.ZMin - pedestal.Shape.BoundBox.ZMax) < 1e-6 and abs(pedestal.Shape.BoundBox.ZMin - plate.Shape.BoundBox.ZMax) < 1e-6
+assert abs(cold.Shape.BoundBox.ZMax - carrier.Shape.BoundBox.ZMin) < 1e-6 and abs(pellets.Shape.BoundBox.ZLength - (TEC_T - 2 * TEC_PLATE)) < 1e-6, "the cooler does not fill the space between pedestal and carrier"
+# parts that only touch pass the test above, so the clearances are checked on their own: cooler and boss to the notch's
+# three walls, the pedestal's wide part to the board's bottom face, and the room over the pads for the leads
+wall = min(hot.Shape.BoundBox.XMin - NOTCH[0], hot.Shape.BoundBox.YMin - NOTCH[1], NOTCH[3] - hot.Shape.BoundBox.YMax)
+over_pads = carrier.Shape.BoundBox.ZMin - pads.Shape.BoundBox.ZMax
+assert wall >= GAP - 1e-6 and hot.Shape.BoundBox.XMax <= NOTCH[2] and z_ped <= -0.5 and over_pads >= 0.5, "cooler: %.2f mm to the notch wall, pedestal %.2f mm under the board, %.2f mm over the pads" % (wall, -z_ped, over_pads)
+assert cold.Shape.BoundBox.XMin <= DIE[0] and cold.Shape.BoundBox.XMax >= CHIP_XY[0] + 5.25, "the cold plate must lie under the amplifier die and the last driven section (thermal_sim.py SECTIONS)"
 assert chip.Shape.BoundBox.YMin > carrier.Shape.BoundBox.YMin and chip.Shape.BoundBox.YMax < carrier.Shape.BoundBox.YMax
 assert abs(carrier.Shape.BoundBox.ZMax - T_PCB) < 1e-6 and die.Shape.BoundBox.XMax < CHIP_XY[0]
 print("connector: ferrule z %.2f..%.2f (board top %.2f), ribbon %.0f mm over %.0f mm: bend radius %.0f mm, rises %.1f mm; adaptor face at x %.1f, plate to x %.0f" % (mt.Shape.BoundBox.ZMin, mt.Shape.BoundBox.ZMax, T_PCB, RIBBON[1], RIBBON[0], bend, rise, x_out, plate.Shape.BoundBox.XMax))
 assert abs(bracket.Shape.BoundBox.ZMin - plate.Shape.BoundBox.ZMax) < 1e-6 and fibre_lens.Shape.BoundBox.XMin > pcb.BoundBox.XMax, "the bracket stands on the plate; the fibre side is clear of the board"
 print("chip top z %.2f, board top z %.2f, cooler z %.2f..%.2f, plate top z %.2f" % (chip.Shape.BoundBox.ZMax, T_PCB, z_tec, z_carrier, -STANDOFF))
+print("cooler: cold plate x %.1f..%.1f under the carrier's %.1f..%.2f, pads to x %.1f; %.2f mm to the notch walls, %.2f mm over the pads; pedestal %.2f mm under the board, boss %.1f mm" % (
+    cold.Shape.BoundBox.XMin, cold.Shape.BoundBox.XMax, x0, x1, pads.Shape.BoundBox.XMax, wall, over_pads, -z_ped, BOSS))
 
 # the fibre side touches nothing of the chip board, of what is mounted in its notch, or of what holds it up
-fixed = list(zip(chip_labels, solids)) + [(o.Name, o.Shape) for o in [carrier, tec, chip, die, ferrule, pedestal] + spacers]
+fixed = list(zip(chip_labels, solids)) + [(o.Name, o.Shape) for o in [carrier, chip, die, ferrule, pedestal] + tec + spacers]
 hits = ["%s / %s" % (o.Name, l) for o in optics for l, s in fixed if o.Shape.BoundBox.intersect(s.BoundBox) and o.Shape.common(s).Volume > 1e-6]
 assert not hits, "connector clashes: " + ", ".join(hits)
 

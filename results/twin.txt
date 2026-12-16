@@ -23,9 +23,9 @@ they show when the driver is enabled, not the optics.
 | Result | Value |
 |---|---|
 | Ambient, start temperature | 30.0 degC |
-| Running (lasers allowed) after | 8.99 s |
-| Temperature in the 5 s before the fault | 24.996 to 25.022 degC |
-| Cooler current, steady | 0.18 A (limit 1.5 A) |
+| Running (lasers allowed) after | 7.94 s |
+| Temperature in the 5 s before the fault | 24.989 to 25.011 degC |
+| Cooler current, steady | 0.13 A (limit 1.5 A) |
 | GAIN, SOA currents | 80.0 mA, 60.0 mA |
 | Laser power into the waveguide | 7.80 mW |
 | MON photodiode | 312.0 uA |

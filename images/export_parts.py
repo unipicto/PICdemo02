@@ -20,5 +20,5 @@ for f in os.listdir(OUT):                                # a part renamed or dro
 parts = [o for o in doc.Objects if o.TypeId == "Part::Feature" and o.Name.rstrip("0123456789").startswith(names) and not o.InList]
 for o in parts:
     Mesh.export([o], os.path.join(OUT, o.Name + ".stl"))
-assert len(parts) == 34, [o.Name for o in parts]             # the USB-C shells are drawn rounded by render_stack.py
+assert len(parts) == 37, [o.Name for o in parts]             # the USB-C shells are drawn rounded by render_stack.py
 print("OK: %d parts" % len(parts))

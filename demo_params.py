@@ -82,16 +82,24 @@ LIMITS = {
 }
 
 
+# The cooler in pcb/bom.csv, from its data-sheet table for a 27 degC hot side in vacuum (three sellers print three
+# tables; this is the weakest): largest temperature difference (K), current (A) and voltage (V). The ideal
+# single-stage relations below turn them into the twin's three cooler values; those give the table's largest heat
+# (7.1 W) back as 7.3 W, and its curve point of 2.99 W at 1.4 A and 28 K as 2.97 W.
+# shortcut: the three values do not change with temperature, take the maker's curves before a cooler is ordered
+TEC_TH, TEC_DT, TEC_I, TEC_U = 300.0, 68.0, 2.3, 5.2
+
 # The board around the chip, for the digital twin (twin.py): value, unit, source. Kept apart from P so the
 # link simulation's corners and tolerance runs are not changed by them.
 TWIN = {
     "ambient":         (30.0, "degC", "assumed: heat sink plate and air"),
     "heat_capacity":   (0.6, "J/K", "assumed: carrier, chip and the cooler's cold plate"),
     "leak":            (0.02, "W/K", "assumed: carrier to air"),
-    "tec_seebeck":     (0.012, "V/K", "assumed: small single-stage cooler, about 2 W at 1.5 A"),
-    "tec_resistance":  (1.2, "ohm", "assumed"),
-    "tec_conductance": (0.06, "W/K", "assumed"),
+    "tec_seebeck":     (round(TEC_U / TEC_TH, 4), "V/K", "cooler data sheet: Umax / Th"),
+    "tec_resistance":  (round(TEC_U * (TEC_TH - TEC_DT) / (TEC_I * TEC_TH), 2), "ohm", "cooler data sheet: Umax (Th - dTmax) / (Imax Th)"),
+    "tec_conductance": (round(TEC_U * TEC_I * (TEC_TH - TEC_DT) / (2 * TEC_TH * TEC_DT), 3), "W/K", "cooler data sheet: Umax Imax (Th - dTmax) / (2 Th dTmax)"),
     "tec_limit":       (1.5, "A", "controller/circuit.py: driver current limit"),
+    "tec_vlimit":      (3.0, "V", "controller/circuit.py: driver voltage limit, with the chip board on the cooler cable"),
     "ntc_r25":         (10e3, "ohm", "controller/circuit.py: 10 k thermistor"),
     "ntc_beta":        (3950.0, "K", "assumed, as in the firmware's limits"),
     "diode_voltage":   (1.5, "V", "assumed forward voltage of every driven section, for its heat"),

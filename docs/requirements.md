@@ -36,7 +36,7 @@ with secondary sources and which are recalled; none has yet been read from the s
 | C2 | Chip board passes its rule check | `pcb/make_board.py`, `pcb/picdemo02.kicad_dru` | KiCad rule check, 0 violations; CI | checked |
 | C3 | RF bond path: loss at most 1 dB, reflection at most -10 dB to 7.7 GHz | 11 ground wires, short RF wires | `results/bond_transition.txt`: 0.65 dB, -10.7 dB; one hop, run not fully settled | simulated, marginal |
 | C4 | Wire bonds short enough for 25 µm gold wire (about 2.5 mm, workshop practice), loops below 0.2 mm | carrier and finger layout | `pcb/bonds.csv`; DC wires 1.9 to 2.4 mm | simulated, at the limit |
-| C5 | Chip held at 25 °C by a cooler of 3 W at 30 K | cooler, AlN carrier, thermistor on the carrier | `thermal_sim.py` (`results/thermal.txt`): 0.61 W into the cooler at the demo currents, 1.58 W at full scale, amplifier die included; cooler current 0.30 A and 0.62 A of 1.5 A | simulated: the cooler has margin; the driven sections run warmer than 25 °C (below) |
+| C5 | Chip held at 25 °C by a cooler of 3 W at 30 K | the cooler in `pcb/bom.csv`, AlN carrier, thermistor on the carrier | `thermal_sim.py` (`results/thermal.txt`): 0.61 W into the cooler at the demo currents, 1.58 W at full scale, amplifier die included; cooler current 0.21 A and 0.42 A of 1.5 A with the hot side at 30 °C, 0.72 A and 0.98 A with the hot side 30 K above the cold face; at that 30 K the cooler takes at most 3.51 W inside the driver's 1.5 A and 3.0 V | simulated on data-sheet values that do not change with temperature: the cooler meets the rating and has margin. Not modelled: how far pedestal, joints and base plate lift the hot side. The driven sections run warmer than 25 °C (below) |
 
 ## Controller board
 
@@ -46,7 +46,7 @@ with secondary sources and which are recalled; none has yet been read from the s
 | B2 | Each source bounded to 135 % of full scale whatever the converter does | 2.5 V full scale by pin straps, sense resistors | spice: 134 % with the converter wrongly at 5 V | simulated |
 | B3 | No current at switch-on; converters zero at power-on | quiet rails off until enabled; zero-reset converters (`controller/bom.csv`) | spice: at most 1.5 mA when the rail switches on | simulated; hardware B10, B14 |
 | B4 | Cooler gives no current while its set-point pin floats | mixing resistors to 1.5 V | spice: CTLI 1.504 V 54 ms after the pin floats | simulated |
-| B5 | Temperature held at the set point within ±0.01 K (`docs/hardware.md`) | cooler loop in firmware | twin: 24.996 to 25.022 °C; firmware "held" window is ±0.1 K | open: neither the twin nor the firmware window reaches ±0.01 K; loop not tuned; hardware C1 |
+| B5 | Temperature held at the set point within ±0.01 K (`docs/hardware.md`) | cooler loop in firmware | twin: 24.989 to 25.011 °C; firmware "held" window is ±0.1 K | open: neither the twin nor the firmware window reaches ±0.01 K; loop not tuned; hardware C1 |
 | B6 | Modulator bias 0 to -8.1 V, read back | bias amplifiers, read-out converter | not simulated; read-back about 1 % low | hardware B13, C5 |
 | B7 | Photodiode read-out 1 µA to 2.5 mA, pad at -2.5 V | 1 kohm transimpedance stages | design calculation only | hardware C2 |
 | B8 | Programming and debugging over one USB-C cable | on-board debug probe | `docs/controller.md`; probe firmware loading | hardware B7 |

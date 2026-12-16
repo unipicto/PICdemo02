@@ -120,7 +120,9 @@ PARTS = {   # name prefix: material; the longer prefix first where one starts an
     "chip_InP": material("InP", (0.08, 0.09, 0.11), metallic=0.6, rough=0.18),
     "receive_amplifier_die": material("die", (0.20, 0.21, 0.24), metallic=0.5, rough=0.25),
     "carrier_AlN": material("AlN", (0.78, 0.76, 0.72), rough=0.55),
-    "cooler": material("cooler", (0.92, 0.92, 0.90), rough=0.6),
+    "cooler_pellets": material("pellets", (0.42, 0.43, 0.46), metallic=1.0, rough=0.42),
+    "cooler_pads": material("gold", (0.83, 0.62, 0.25), metallic=1.0, rough=0.3),
+    "cooler": material("cooler", (0.92, 0.92, 0.90), rough=0.6),               # its two ceramic plates
     "lens_ferrule": material("glass", (0.85, 0.93, 1.0), rough=0.03, transmission=1.0, ior=1.5),
     "fibre_lens_plate": material("glass2", (0.85, 0.93, 1.0), rough=0.03, transmission=1.0, ior=1.5),
     "ribbon_ferrule": material("ferrule", (0.16, 0.16, 0.17), rough=0.4),

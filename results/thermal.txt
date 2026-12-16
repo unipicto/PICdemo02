@@ -1,6 +1,6 @@
 # Heat in chip and carrier (thermal_sim.py)
 
-131697 tetrahedra. Ridge rise added to every section: 14.4 K per W/mm. Thermistor held at 25.00 degC.
+131833 tetrahedra. Ridge rise added to every section: 14.4 K per W/mm. Thermistor held at 25.00 degC.
 
 ## demo: 0.61 W into the cooler's cold face (chip 0.51 W, amplifier die 0.10 W)
 
@@ -12,9 +12,10 @@
 | GAINb | 120 mW | 30.0 degC |
 | GAIN | 120 mW | 30.0 degC |
 
-- Cooler face 24.98 degC; cooler current 0.30 A of 1.5 A.
+- Cooler face 24.98 degC, hot side 30 degC: cooler current 0.21 A of 1.5 A, 0.46 V of 3.0 V.
+- Hot side 30 K above the cooler face: 0.72 A, 1.77 V.
 - Laser 1 minus laser 2 gain section: -0.01 K, -0.001 nm at 0.1 nm/K.
-- OK: cooler current within its limit.
+- OK: the cooler carries it inside the driver's limits at both.
 
 ## full scale: 1.58 W into the cooler's cold face (chip 1.48 W, amplifier die 0.10 W)
 
@@ -24,14 +25,21 @@
 | DBRfb | 75 mW | 58.9 degC |
 | SOA | 225 mW | 46.4 degC |
 | SOAb | 225 mW | 46.4 degC |
-| RSOA | 225 mW | 45.9 degC |
+| RSOA | 225 mW | 46.0 degC |
 | PHASEb | 30 mW | 36.7 degC |
 | PHASE | 30 mW | 36.7 degC |
 | GAINb | 225 mW | 35.2 degC |
 | GAIN | 225 mW | 35.2 degC |
-| DBRrb | 75 mW | 30.2 degC |
+| DBRrb | 75 mW | 30.1 degC |
 | DBRr | 75 mW | 30.1 degC |
 
-- Cooler face 24.98 degC; cooler current 0.62 A of 1.5 A.
-- Laser 1 minus laser 2 gain section: -0.01 K, -0.001 nm at 0.1 nm/K.
-- OK: cooler current within its limit.
+- Cooler face 24.98 degC, hot side 30 degC: cooler current 0.42 A of 1.5 A, 0.83 V of 3.0 V.
+- Hot side 30 K above the cooler face: 0.98 A, 2.24 V.
+- Laser 1 minus laser 2 gain section: -0.02 K, -0.002 nm at 0.1 nm/K.
+- OK: the cooler carries it inside the driver's limits at both.
+
+## Cooler rating: 3 W at 30 K
+
+- Cold face 25 degC, hot side 55 degC: at most 3.51 W at 1.42 A and 3.00 V (driver limits 1.5 A, 3.0 V);
+  0.60 W of it is the carrier's leak from the air.
+- OK: the cooler takes 3 W at a 30 K difference inside the driver's limits.

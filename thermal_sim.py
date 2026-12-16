@@ -4,12 +4,15 @@ and whether the cooler keeps up. Steady state, finite elements (scikit-fem on gm
     python thermal_sim.py  ->  results/thermal.png, results/thermal.txt
 
 3D: chip (InP), receive amplifier die and the AlN carrier under them; the carrier's back sits on the
-cooler, whose cold face is taken as one temperature. Each driven section is a heat source 20 um wide and
+cooler, whose cold plate is taken as one temperature. The plate is 7.3 mm long under the 8.2 mm carrier, so
+the carrier's facet end has no cooler under it. Each driven section is a heat source 20 um wide and
 10 um deep under the chip top, its power = drive current x TWIN["diode_voltage"]; the amplifier die heats
 its own volume. All other faces lose no heat (the 0.02 W/K leak of the twin goes to the cooler budget).
 2D: a cross-section of one ridge, to add what the 20 um source smooths away: the ridge's own rise.
 The controller holds the thermistor (on the carrier, next to the die) at 25 degC; every temperature
-below is that plus the difference the solution gives. Cooler: twin.heat_pumped, hot side at TWIN ambient.
+below is that plus the difference the solution gives. Cooler: twin.heat_pumped, hot side at TWIN ambient,
+which is 5 K above the cold face; the rating at a 30 K difference is worked out beside it, because the hot side
+of a built stack sits above the plate's temperature by what pedestal and joints add (not modelled).
 
 shortcut: the chip-to-carrier and carrier-to-cooler joints are perfect contacts (a solder layer adds a
 few K/W); use measured values once the stack is built.
@@ -37,6 +40,9 @@ T = {k: v[0] for k, v in TWIN.items()}
 K = {"InP": 0.068, "AlN": 0.170, "Si": 0.148}          # W/(mm K): handbook values at room temperature
 DIE_POWER = 0.10                                       # W, assumed: receive amplifier, about 30 mA at 3.3 V; take it from the datasheet
 CHIP_T, CARRIER = 0.35, (-1.6, -0.8, 6.6, 3.4, 0.635)  # mm, from pcb/make_carrier.py and pcb/assembly.py
+COLD_LEN = 7.3                                         # mm, the cooler's cold plate from the carrier's west end (pcb/assembly.py)
+# shortcut: the plate is 4.1 mm wide under the 4.2 mm carrier; 0.05 mm a side is below the mesh size and left out
+RATING = (3.0, 30.0)                                   # W, K: requirement C5
 DIE = (-1.11, 1.33, 1.04, 0.87, 0.203)                 # x, y, length, width, height
 NTC = (-0.75, 3.0)                                     # thermistor pad centre on the carrier
 SRC_W, SRC_D = 0.020, 0.010
@@ -59,14 +65,15 @@ def mesh_3d():
     gmsh.initialize(); gmsh.option.setNumber("General.Terminal", 0)
     occ = gmsh.model.occ
     x0, y0, x1, y1, t = CARRIER
-    carrier = occ.addBox(x0, y0, -t, x1 - x0, y1 - y0, t)
+    xc = x0 + COLD_LEN                                    # two boxes, so the mesh has an edge where the cold plate ends
+    carrier = [occ.addBox(x0, y0, -t, xc - x0, y1 - y0, t), occ.addBox(xc, y0, -t, x1 - xc, y1 - y0, t)]
     chip = occ.addBox(0, 0, 0, 6.65, 2.6, CHIP_T)
     die = occ.addBox(DIE[0], DIE[1], 0, DIE[2], DIE[3], DIE[4])
     src = {n: occ.addBox(a, y - SRC_W / 2, CHIP_T - SRC_D, b - a, SRC_W, SRC_D) for n, (a, b, y) in SECTIONS.items()}
-    _, children = occ.fragment([(3, carrier)], [(3, chip), (3, die)] + [(3, s) for s in src.values()])
+    _, children = occ.fragment([(3, c) for c in carrier], [(3, chip), (3, die)] + [(3, s) for s in src.values()])
     occ.synchronize()
-    srcs = {n: children[3 + i][0][1] for i, n in enumerate(src)}
-    chip_rest = [tag for _, tag in children[1] if tag not in srcs.values()]
+    srcs = {n: children[4 + i][0][1] for i, n in enumerate(src)}
+    chip_rest = [tag for _, tag in children[2] if tag not in srcs.values()]
     faces = [f for s in srcs.values() for _, f in gmsh.model.getBoundary([(3, s)], oriented=False)]
     f = gmsh.model.mesh.field
     dist = f.add("Distance"); f.setNumbers(dist, "SurfacesList", faces); f.setNumber(dist, "Sampling", 40)
@@ -80,7 +87,7 @@ def mesh_3d():
     tags, xyz, _ = gmsh.model.mesh.getNodes()
     index = np.zeros(int(tags.max()) + 1, int); index[tags.astype(int)] = np.arange(len(tags))
     t, region = [], []
-    vols = {"carrier": [children[0][0][1]], "chip": chip_rest, "die": [children[2][0][1]], **{n: [v] for n, v in srcs.items()}}
+    vols = {"carrier": [tag for c in children[:2] for _, tag in c], "chip": chip_rest, "die": [children[3][0][1]], **{n: [v] for n, v in srcs.items()}}
     for name, entities in vols.items():
         for e in entities:
             _, _, nodes = gmsh.model.mesh.getElements(3, e)
@@ -152,6 +159,16 @@ def ridge_correction():
     return rise["ridge"][0] - rise["box"][0], rise["ridge"]
 
 
+def cooler(cold, hot, load=None):
+    """The cooler between these face temperatures (degC): current (A), voltage (V), heat taken from the cold face (W).
+    With a load (W): the current that carries it, nan if the driver's limits do not allow it. Without: the most it takes."""
+    a, r = T["tec_seebeck"], T["tec_resistance"]
+    most = min(T["tec_limit"], (T["tec_vlimit"] - a * (hot - cold)) / r, a * (cold + 273.15) / r)   # current limit, voltage limit, the cooler's own best
+    short = lambda i: heat_pumped(i, cold, hot) - load
+    i = most if load is None else brentq(short, 0, most) if short(most) >= 0 else float("nan")
+    return i, a * (hot - cold) + i * r, heat_pumped(i, cold, hot)
+
+
 def main():
     mesh, region = mesh_3d()
     vol = np.abs(np.linalg.det(np.stack([mesh.p[:, mesh.t[i]] - mesh.p[:, mesh.t[0]] for i in (1, 2, 3)], axis=-1).transpose(1, 0, 2))) / 6
@@ -165,16 +182,16 @@ def main():
         for n, p in power.items():
             q[region == n] = p / vol[region == n].sum()
         q[region == "die"] = DIE_POWER / vol[region == "die"].sum()
-        basis, temp = solve_heat(mesh, k, q, lambda x: np.isclose(x[2], -CARRIER[4]), ElementTetP0(), ElementTetP1())
+        on_plate = lambda x: np.isclose(x[2], -CARRIER[4]) & (x[0] < CARRIER[0] + COLD_LEN + 1e-6)
+        basis, temp = solve_heat(mesh, k, q, on_plate, ElementTetP0(), ElementTetP1())
         cell = temp[mesh.t].mean(axis=0)
         ntc = (basis.probes(np.array(probes["thermistor"])[:, None]) @ temp)[0]
         section = {n: (cell[region == n] * vol[region == n]).sum() / vol[region == n].sum() + power[n] / (SECTIONS[n][1] - SECTIONS[n][0]) * corr
                    for n in SECTIONS if power[n] > 0}
         heat = sum(power.values()) + DIE_POWER
         cold = 25.0 - ntc                                    # cooler face when the thermistor reads 25 degC
-        need = heat + T["leak"] * (T["ambient"] - cold)
-        i_tec = brentq(lambda i: heat_pumped(i, cold, T["ambient"]) - need, 0, 5)
-        results[case] = dict(heat=heat, ntc=ntc, cold=cold, section=section, i_tec=i_tec, power=power)
+        at = lambda hot: cooler(cold, hot, heat + T["leak"] * (hot - cold))[:2]     # the carrier's leak from the air is the cooler's too
+        results[case] = dict(heat=heat, ntc=ntc, cold=cold, section=section, tec=at(T["ambient"]), rated=at(cold + RATING[1]), power=power)
         maps[case] = (basis, temp, ntc)
     write(results, corr, mesh)
     plot(maps, rbasis, rtemp, results)
@@ -188,11 +205,17 @@ def write(results, corr, mesh):
                   "| Section | Power | Temperature |", "|---|---|---|"]
         lines += ["| %s | %.0f mW | %.1f degC |" % (n, r["power"][n] * 1e3, 25.0 + t - r["ntc"]) for n, t in sorted(r["section"].items(), key=lambda kv: -kv[1])]
         lasers = [n for n in ("GAIN", "GAINb") if n in r["section"]]
-        lines += ["", "- Cooler face %.2f degC; cooler current %.2f A of %.1f A." % (r["cold"], r["i_tec"], T["tec_limit"])]
+        lines += ["", "- Cooler face %.2f degC, hot side %.0f degC: cooler current %.2f A of %.1f A, %.2f V of %.1f V." % (r["cold"], T["ambient"], r["tec"][0], T["tec_limit"], r["tec"][1], T["tec_vlimit"]),
+                  "- Hot side %.0f K above the cooler face: %.2f A, %.2f V." % (RATING[1], *r["rated"])]
         if len(lasers) == 2:
             d = r["section"]["GAIN"] - r["section"]["GAINb"]
             lines += ["- Laser 1 minus laser 2 gain section: %+.2f K, %+.3f nm at %.1f nm/K." % (d, d * T["wavelength_drift"] * 1e9, T["wavelength_drift"] * 1e9)]
-        lines += ["- %s: cooler current within its limit." % ("OK" if r["i_tec"] < T["tec_limit"] else "FAIL"), ""]
+        lines += ["- %s: the cooler carries it inside the driver's limits at both." % ("OK" if np.isfinite(r["tec"] + r["rated"]).all() else "FAIL"), ""]
+    i, v, w = cooler(25.0, 25.0 + RATING[1])
+    lines += ["## Cooler rating: %.0f W at %.0f K" % RATING, "",
+              "- Cold face 25 degC, hot side %.0f degC: at most %.2f W at %.2f A and %.2f V (driver limits %.1f A, %.1f V);" % (25.0 + RATING[1], w, i, v, T["tec_limit"], T["tec_vlimit"]),
+              "  %.2f W of it is the carrier's leak from the air." % (T["leak"] * RATING[1]),
+              "- %s: the cooler takes %.0f W at a %.0f K difference inside the driver's limits." % ("OK" if w >= RATING[0] else "FAIL", *RATING), ""]
     with open(os.path.join(OUT, "thermal.txt"), "w") as f:
         f.write("\n".join(lines))
     print("\n".join(lines))
@@ -216,6 +239,7 @@ def plot(maps, rbasis, rtemp, results):
         im = ax.tripcolor(tri, temp[seen] + 25.0 - ntc, shading="gouraud", cmap="inferno")
         ax.add_patch(plt.Rectangle((0, 0), 6.65, 2.6, fill=False, ec="0.7", lw=0.8))
         ax.add_patch(plt.Rectangle(DIE[:2], DIE[2], DIE[3], fill=False, ec="0.7", lw=0.8, ls="--"))
+        ax.axvline(CARRIER[0] + COLD_LEN, color="c", lw=0.8, ls=":"); ax.text(CARRIER[0] + COLD_LEN - 0.05, -0.75, "cold plate ends", color="c", fontsize=8, ha="right")
         ax.text(DIE[0] + DIE[2] / 2, DIE[1] - 0.15, "amplifier die", color="0.8", fontsize=8, ha="center", va="top")
         ax.plot(*NTC, "o", mfc="none", mec="c", ms=8); ax.text(NTC[0] + 0.15, NTC[1], "thermistor, held at 25.00", color="c", fontsize=8, va="center")
         for text, xx, yy in (("laser 1", 1.26, 0.35), ("booster 1", 2.4, 0.35), ("laser 2", 2.66, 2.15), ("booster 2", 3.8, 2.15), ("receive amplifier", 5.1, 1.2)):

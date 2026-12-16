@@ -108,7 +108,8 @@ publishes none; `./build.sh fem` runs them.
 
 - `thermal_sim.py`: chip, amplifier die and carrier in 3D. The thermistor sits on the carrier, so the loop
   holds the carrier: at the demo currents the gain sections run at 30 °C and the amplifiers at 33.5 °C; at
-  full scale the front mirrors reach 59 °C. The cooler needs 0.30 A and 0.62 A of its 1.5 A.
+  full scale the front mirrors reach 59 °C. The cooler needs 0.21 A and 0.42 A of its 1.5 A with its hot side at
+  30 °C, and 0.72 A and 0.98 A with the hot side 30 K above the cold face.
 - `waveguide_sim.py`: the deep guide is single-mode, the 3 µm shallow guide carries a second mode; both are
   lossless in bends at the PDK's minimum radii. The facet mode is 1.27 x 0.51 µm, not the round 1.5 µm the
   connector model assumes: 2.1 dB at each facet, now in the link budget (`facet_mode` in `demo_params.py`).
@@ -253,6 +254,8 @@ checks have not been refined to convergence.
 - The chip's field solver is static and 2D. The 3D solution covers one board-to-carrier hop only, without loss.
 - The controller board is autorouted and not reviewed, and unbuilt. Only one current source and the cooler
   set-point are simulated, with generic part models (`controller/spice_check.py`).
+- The cooler is a catalogue part chosen from data sheets, not bought. How its leads leave the notch and how warm its
+  hot side runs on the pedestal are open (`docs/hardware.md`).
 - The connector model is paraxial with ideal lenses.
 - The eye diagrams contain no noise or jitter, so mask margins are upper bounds.
 

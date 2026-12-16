@@ -6,6 +6,14 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+### Changed
+- Cooler: a catalogue part in place of the assumed one (`pcb/bom.csv`): 42 couples, cold plate 4.1 x 7.3 mm, 0.9 mm high. The parts list asked for "about 8 x 8 mm", which does not fit the 4.6 mm notch.
+- Results changed (`results/thermal.*`, `results/twin.*`): the twin's three cooler values now come from the part's data sheet (`demo_params.py`). Cooler current 0.21 A and 0.42 A at the demo currents and at full scale (was 0.30 A and 0.62 A); in the twin run 0.13 A steady (was 0.18 A), running after 7.94 s (was 8.99 s), temperature 24.989 to 25.011 °C. Section temperatures move by 0.1 K at most.
+- `thermal_sim.py`: the cold plate lies under 7.3 mm of the carrier's 8.2 mm; each case gives the cooler's voltage and its current with the hot side 30 K above the cold face; a new section checks requirement C5 against both driver limits: 3.51 W at 30 K inside 1.5 A and 3.0 V. The assumed cooler took 2.2 W there, so it did not meet C5's 3 W.
+- 3D assembly (`pcb/assembly.py`): the cooler as two plates, 84 pellets and two terminal pads, pads to the east; the pedestal has a boss, because a 0.9 mm cooler ends inside the board's thickness. Clearances to the notch walls, under the board and over the pads are asserted. Four stack pictures rendered again; the cooler is hidden inside the notch in all of them, so hero, social preview and video are unchanged.
+- Bring-up A3, A6 and A8: solder below the cooler's own 230 °C joints, a soft joint to the pedestal, resistance 1.4 to 2.0 Ω. Requirement C5 and the parts table in `docs/hardware.md` follow.
+- Open: the cooler's lead exit (pads under the carrier's facet end), the hot side's rise over the base plate, price and delivery.
+
 ### Added
 - Zenodo DOI for all versions (https://doi.org/10.5281/zenodo.25247386) in the README badge, how-to-cite and `CITATION.cff`.
 

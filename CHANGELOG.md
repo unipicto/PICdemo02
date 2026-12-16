@@ -6,6 +6,12 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
+The cooler is a catalogue part now, with its values in the thermal simulation, the twin and the 3D assembly.
+No board's copper and no firmware changed: the firmware crates stay at 0.2.0 and
+`firmware/picdemo02-controller.hex` is the image released with 0.2.0.
+
 ### Changed
 - Cooler: a catalogue part in place of the assumed one (`pcb/bom.csv`): 42 couples, cold plate 4.1 x 7.3 mm, 0.9 mm high. The parts list asked for "about 8 x 8 mm", which does not fit the 4.6 mm notch.
 - Results changed (`results/thermal.*`, `results/twin.*`): the twin's three cooler values now come from the part's data sheet (`demo_params.py`). Cooler current 0.21 A and 0.42 A at the demo currents and at full scale (was 0.30 A and 0.62 A); in the twin run 0.13 A steady (was 0.18 A), running after 7.94 s (was 8.99 s), temperature 24.989 to 25.011 °C. Section temperatures move by 0.1 K at most.

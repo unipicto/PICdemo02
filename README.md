@@ -270,7 +270,7 @@ checks have not been refined to convergence.
 Use the "Cite this repository" button on the GitHub page, which reads `CITATION.cff`, or:
 
 > UniPicto (2026). *PICdemo02: an InP transceiver chip demonstrator with a network port and a 10 Gb/s data path*,
-> version 0.2.0. https://doi.org/10.5281/zenodo.25247386
+> version 0.3.0. https://doi.org/10.5281/zenodo.25247386
 
 That DOI always resolves to the latest version; each version also has its own DOI on Zenodo.
 Its predecessor, PICdemo01, is https://doi.org/10.5281/zenodo.25135742.

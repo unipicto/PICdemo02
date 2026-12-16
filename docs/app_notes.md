@@ -29,7 +29,8 @@ into a power meter); for tuning, an optical spectrum analyser at 0.02 nm resolut
 6. Repeat with the `b` channels for transmitter 2.
 
 **Watch:** `ITEC` rises with every milliamp; if it reaches 1.5 A the cooler is at its limit and the
-temperature will drift.
+temperature will drift. On a warm base plate the driver's 3 V limit comes first: from a difference of about
+22 K between the cooler's two sides the current stops below 1.5 A (1.42 A at 30 K, `results/thermal.txt`).
 
 ## Note 2: Bit error ratio over a fibre link
 

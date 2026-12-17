@@ -8,10 +8,11 @@ board's copper is at least a minor version.
 
 ### Added
 
-- `controller/check_supply.py` holds a worst-case current for the cooler paths, the 12 V input and the line
-  card's feed, and estimates the temperature rise of the track at its measured width and of every via the
+- `controller/check_supply.py` holds a worst-case current for the cooler paths, the 12 V input, the feed to
+  the two converters and the line card's feed, and estimates the temperature rise of the track at its measured width and of every via the
   whole current must pass (IPC-2221; 35 µm copper and 18 µm plating assumed). It fails above 20 K. The
-  committed board passes: at most 11 K, on `TEC_CS`. No board's copper changed.
+  committed board passes: tracks at most 12 K; vias at most 17 K, on the single via of the 12 V input at an
+  estimated 2.2 A. No board's copper changed.
 
 ### Changed
 

@@ -110,7 +110,7 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
   hole within 2.2 mm of track (script check, limit 3 mm).
 - Track widths: 0.5 mm on supply rails, 0.8 mm on the 12 V input and the cooler path, 0.15 mm elsewhere.
   One stretch of the cooler path is in the 0.5 mm class: `TEC_CS`, from the inductor to the sense
-  resistor, 23 mm long. It carries the same 1.5 A as the 0.8 mm stretches.
+  resistor, about 23 mm of track. It carries the same 1.5 A as the 0.8 mm stretches.
 - Gap: 0.15 mm everywhere.
 - The cooler driver's power pins are laid by rule in `autoroute.py` before the router runs, and locked.
   Its supply and switch pins alternate along both sides of the package; left to the router they shared
@@ -152,7 +152,8 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 on a 0.05 mm grid and the widest track that fits all the way from source to load is found. The last
 1.5 mm at a pin is not judged. Required: 0.5 mm on the three cooler nets.
 
-The script also holds a worst-case current for the cooler paths, the 12 V input and the line card's feed,
+The script also holds a worst-case current for the cooler paths, the 12 V input, the feed to the two
+converters and the line card's feed,
 and from it estimates two temperature rises (IPC-2221, outer layer): of the track at the measured width,
 and of every via the whole current must pass, judged on its barrel. It fails above 20 K. Assumed, because
 this board's fabrication files state neither: 35 µm copper and 18 µm hole plating. The currents are
@@ -177,11 +178,11 @@ whole current. Vias that share a current are not judged.
 | TEC+ | R168.2 | J6.2 | 0.80 | 1.5 | 5 | none |
 | TEC- | L4.2 | J6.3 | 0.80 | 1.5 | 5 | 2 x 0.40 mm drill, 7 K |
 | TEC- | L4.2 | J6.4 | 0.80 | 1.5 | 5 | 2 x 0.40 mm drill, 7 K |
-| VIN_RAW | J1.1 | D1.2 | 0.80 | 1.5 | 5 | 1 x 0.40 mm drill, 7 K |
+| VIN_RAW | J1.1 | D1.2 | 0.80 | 2.2 | 12 | 1 x 0.40 mm drill, 17 K |
 | V5_SW | U1.2 | L1.1 | 0.50 | - | - | - |
 | V6_SW | U2.2 | L2.1 | 0.60 | - | - | - |
-| +12V | D1.1 | U1.3 | 0.80 | - | - | - |
-| +12V | D1.1 | U2.3 | 0.80 | - | - | - |
+| +12V | D1.1 | U1.3 | 0.80 | 1.5 | 5 | none |
+| +12V | D1.1 | U2.3 | 0.80 | 1.5 | 5 | none |
 | +12V | D1.1 | U8.8 | 0.80 | - | - | - |
 | +12V | D1.1 | U31.4 | 0.80 | - | - | - |
 | +12V | D1.1 | U32.4 | 0.80 | - | - | - |
@@ -204,9 +205,12 @@ whole current. Vias that share a current are not judged.
   These vias lie in the last 1.5 mm at a pin, so the check does not judge them.
 - The warmest stretch is `TEC_CS`: 11 K at 1.5 A by the estimate. With a 10 K limit the check fails on
   it; widening it to 0.8 mm needs a new routing run. The cooler's working points in the thermal
-  simulation are 0.21 A and 0.42 A.
-- The 1.5 A passes single vias in series, not pairs: two on `TEC_CS`, two on `TEC-`, one on the 12 V
-  input, 7 K each by the estimate. One open via opens the path.
+  simulation are between 0.21 A and 0.98 A.
+- The cooler's 1.5 A passes single vias in series, not pairs: two on `TEC_CS` and two on `TEC-`, 7 K each
+  by the estimate. One open via opens the path.
+- The whole 12 V input passes one via, 0.4 mm drill: 17 K at the 2.2 A estimated for this board with the
+  line card, close to the limit. At the 3 A the supply may deliver it would be 34 K, and the board has no
+  fuse. A second via beside it needs a new routing run.
 - The analogue 5 V and -3.3 V rails are ordinary 0.15 mm tracks: their load was estimated at tens of mA,
   not read from the data sheets.
 

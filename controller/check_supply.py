@@ -33,10 +33,13 @@ PATHS = [   # net, source pad, load pads, required width (None: report only), wo
     ("TEC_CS", "L3.2", ("R168.1",), 0.5, 1.5),
     ("TEC+", "R168.2", ("J6.1", "J6.2"), 0.5, 1.5),
     ("TEC-", "L4.2", ("J6.3", "J6.4"), 0.5, 1.5),
-    ("VIN_RAW", "J1.1", ("D1.2",), 0.8, 1.5),                                    # make_board.py's figure for the 12 V input
+    # 12 V input, estimated: 5 V rail 1.0 A and 6.5 V rail 1.5 A (current sources at full scale 0.99 A, the rest about
+    # 0.5 A) through 90 % converters, 16.5 W; line card 0.6 A, 7.2 W; at 10.8 V in. Not the 3 A the supply may deliver.
+    ("VIN_RAW", "J1.1", ("D1.2",), 0.8, 2.2),
     ("V5_SW", "U1.2", ("L1.1",), 0.5, None),
     ("V6_SW", "U2.2", ("L2.1",), 0.5, None),
-    ("+12V", "D1.1", ("U1.3", "U2.3", "U8.8", "U31.4", "U32.4"), None, None),
+    ("+12V", "D1.1", ("U1.3", "U2.3"), None, 1.5),        # the two converters: 16.5 W at 10.8 V
+    ("+12V", "D1.1", ("U8.8", "U31.4", "U32.4"), None, None),
     ("+12V", "D1.1", ("J15.1", "J15.2"), 0.5, 0.6),       # the line card: about 0.6 A
     ("V6", "L2.2", ("U3.1", "U4.1", "U5.1"), None, None),
     ("VQA", "U3.10", ("U20.8", "U21.8", "U22.8", "U23.8", "U24.8"), None, None),

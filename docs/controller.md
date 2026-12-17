@@ -90,7 +90,7 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 | `kisym.py`, `make_schematic.py` | writes the 23-page KiCad schematic and asserts that KiCad's netlist equals `circuit.py` |
 | `make_board.py` | places every part and writes the rules: outline keep-outs, track widths per net |
 | `autoroute.py` | routes with Freerouting, imports the result, widens supply tracks, checks widths and plane connections |
-| `relay.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; measures the copper from each source to each load |
+| `relay.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; measures the copper from each source to each load, and estimates its temperature rise and that of the vias in the path |
 | `controller.kicad_sch`, `sheets/`, `drawings/schematic.pdf`, `erc.rpt` | schematic, 0 electrical rule violations |
 | `controller.kicad_pcb`, `drc.rpt` | the routed board and KiCad's rule check report |
 | `drawings/placement.pdf`, `drawings/render_top.png`, `drawings/render_bottom.png` | placement drawing and renders |
@@ -109,6 +109,8 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 - Inner layers are a ground plane and a 3.3 V plane. Every surface pad on those nets has its own via or
   hole within 2.2 mm of track (script check, limit 3 mm).
 - Track widths: 0.5 mm on supply rails, 0.8 mm on the 12 V input and the cooler path, 0.15 mm elsewhere.
+  One stretch of the cooler path is in the 0.5 mm class: `TEC_CS`, from the inductor to the sense
+  resistor, 23 mm long. It carries the same 1.5 A as the 0.8 mm stretches.
 - Gap: 0.15 mm everywhere.
 - The cooler driver's power pins are laid by rule in `autoroute.py` before the router runs, and locked.
   Its supply and switch pins alternate along both sides of the package; left to the router they shared
@@ -150,49 +152,61 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 on a 0.05 mm grid and the widest track that fits all the way from source to load is found. The last
 1.5 mm at a pin is not judged. Required: 0.5 mm on the three cooler nets.
 
-| Net | From | To | Copper at least this wide all the way, mm |
-|---|---|---|---|
-| V5 | L1.2 | U33.9 | 0.50 |
-| V5 | L1.2 | U33.11 | 0.50 |
-| V5 | L1.2 | U33.18 | 0.50 |
-| V5 | L1.2 | U33.20 | 0.50 |
-| V5 | L1.2 | U33.1 | 0.50 |
-| TEC_LX1 | L3.1 | U33.19 | 0.80 |
-| TEC_LX1 | L3.1 | U33.21 | 0.80 |
-| TEC_LX1 | L3.1 | U33.23 | 0.80 |
-| TEC_LX2 | L4.1 | U33.6 | 0.80 |
-| TEC_LX2 | L4.1 | U33.8 | 0.80 |
-| TEC_LX2 | L4.1 | U33.10 | 0.80 |
-| TEC_CS | L3.2 | R168.1 | 0.50 |
-| TEC+ | R168.2 | J6.1 | 0.80 |
-| TEC+ | R168.2 | J6.2 | 0.80 |
-| TEC- | L4.2 | J6.3 | 0.80 |
-| TEC- | L4.2 | J6.4 | 0.80 |
-| VIN_RAW | J1.1 | D1.2 | 0.80 |
-| V5_SW | U1.2 | L1.1 | 0.50 |
-| V6_SW | U2.2 | L2.1 | 0.60 |
-| +12V | D1.1 | U1.3 | 0.80 |
-| +12V | D1.1 | U2.3 | 0.80 |
-| +12V | D1.1 | U8.8 | 0.80 |
-| +12V | D1.1 | U31.4 | 0.80 |
-| +12V | D1.1 | U32.4 | 0.80 |
-| +12V | D1.1 | J15.1 | 0.80 |
-| +12V | D1.1 | J15.2 | 0.80 |
-| V6 | L2.2 | U3.1 | 0.50 |
-| V6 | L2.2 | U4.1 | 0.50 |
-| V6 | L2.2 | U5.1 | 0.50 |
-| VQA | U3.10 | U20.8 | 0.50 |
-| VQA | U3.10 | U21.8 | 0.50 |
-| VQA | U3.10 | U22.8 | 0.50 |
-| VQA | U3.10 | U23.8 | 0.50 |
-| VQA | U3.10 | U24.8 | 0.50 |
+The script also holds a worst-case current for the cooler paths, the 12 V input and the line card's feed,
+and from it estimates two temperature rises (IPC-2221, outer layer): of the track at the measured width,
+and of every via the whole current must pass, judged on its barrel. It fails above 20 K. Assumed, because
+this board's fabrication files state neither: 35 µm copper and 18 µm hole plating. The currents are
+the driver's 1.5 A limit and estimates, not measurements. A path to one pin of several is judged at the
+whole current. Vias that share a current are not judged.
+
+| Net | From | To | Copper at least this wide all the way, mm | Worst-case current, A | Rise at that width, K | Vias that carry all of it |
+|---|---|---|---|---|---|---|
+| V5 | L1.2 | U33.9 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
+| V5 | L1.2 | U33.11 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
+| V5 | L1.2 | U33.18 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
+| V5 | L1.2 | U33.20 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
+| V5 | L1.2 | U33.1 | 0.50 | 1.0 | 4 | 4 x 0.40 mm drill, 3 K |
+| TEC_LX1 | L3.1 | U33.19 | 0.80 | 1.5 | 5 | none |
+| TEC_LX1 | L3.1 | U33.21 | 0.80 | 1.5 | 5 | none |
+| TEC_LX1 | L3.1 | U33.23 | 0.80 | 1.5 | 5 | none |
+| TEC_LX2 | L4.1 | U33.6 | 0.80 | 1.5 | 5 | none |
+| TEC_LX2 | L4.1 | U33.8 | 0.80 | 1.5 | 5 | none |
+| TEC_LX2 | L4.1 | U33.10 | 0.80 | 1.5 | 5 | none |
+| TEC_CS | L3.2 | R168.1 | 0.50 | 1.5 | 11 | 2 x 0.40 mm drill, 7 K |
+| TEC+ | R168.2 | J6.1 | 0.80 | 1.5 | 5 | none |
+| TEC+ | R168.2 | J6.2 | 0.80 | 1.5 | 5 | none |
+| TEC- | L4.2 | J6.3 | 0.80 | 1.5 | 5 | 2 x 0.40 mm drill, 7 K |
+| TEC- | L4.2 | J6.4 | 0.80 | 1.5 | 5 | 2 x 0.40 mm drill, 7 K |
+| VIN_RAW | J1.1 | D1.2 | 0.80 | 1.5 | 5 | 1 x 0.40 mm drill, 7 K |
+| V5_SW | U1.2 | L1.1 | 0.50 | - | - | - |
+| V6_SW | U2.2 | L2.1 | 0.60 | - | - | - |
+| +12V | D1.1 | U1.3 | 0.80 | - | - | - |
+| +12V | D1.1 | U2.3 | 0.80 | - | - | - |
+| +12V | D1.1 | U8.8 | 0.80 | - | - | - |
+| +12V | D1.1 | U31.4 | 0.80 | - | - | - |
+| +12V | D1.1 | U32.4 | 0.80 | - | - | - |
+| +12V | D1.1 | J15.1 | 0.80 | 0.6 | 1 | 2 x 0.40 mm drill, 1 K |
+| +12V | D1.1 | J15.2 | 0.80 | 0.6 | 1 | 2 x 0.40 mm drill, 1 K |
+| V6 | L2.2 | U3.1 | 0.50 | - | - | - |
+| V6 | L2.2 | U4.1 | 0.50 | - | - | - |
+| V6 | L2.2 | U5.1 | 0.50 | - | - | - |
+| VQA | U3.10 | U20.8 | 0.50 | - | - | - |
+| VQA | U3.10 | U21.8 | 0.50 | - | - | - |
+| VQA | U3.10 | U22.8 | 0.50 | - | - | - |
+| VQA | U3.10 | U23.8 | 0.50 | - | - | - |
+| VQA | U3.10 | U24.8 | 0.50 | - | - | - |
 
 - Width is not the whole story. The 5 V feed to the cooler driver is 0.5 mm wide over a long path (not
   measured on this board; it was 130 to 155 mm on earlier runs). At 130 mm of 35 µm copper that is about
   0.13 Ω, so about 0.13 V lost at the roughly 1 A the driver draws at full output (estimate: 1.5 A into
   the cooler at up to 3 V, from 5 V).
-- Each cooler supply pin reaches the bottom track through one via, 0.25 mm drill; vias are not judged by
-  the check. About 0.2 A per pin.
+- Each cooler supply pin reaches the bottom track through one via, 0.25 mm drill, about 0.2 A per pin.
+  These vias lie in the last 1.5 mm at a pin, so the check does not judge them.
+- The warmest stretch is `TEC_CS`: 11 K at 1.5 A by the estimate. With a 10 K limit the check fails on
+  it; widening it to 0.8 mm needs a new routing run. The cooler's working points in the thermal
+  simulation are 0.21 A and 0.42 A.
+- The 1.5 A passes single vias in series, not pairs: two on `TEC_CS`, two on `TEC-`, one on the 12 V
+  input, 7 K each by the estimate. One open via opens the path.
 - The analogue 5 V and -3.3 V rails are ordinary 0.15 mm tracks: their load was estimated at tens of mA,
   not read from the data sheets.
 

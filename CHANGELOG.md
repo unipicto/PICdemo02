@@ -6,6 +6,18 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+### Added
+
+- `controller/check_supply.py` holds a worst-case current for the cooler paths, the 12 V input and the line
+  card's feed, and estimates the temperature rise of the track at its measured width and of every via the
+  whole current must pass (IPC-2221; 35 µm copper and 18 µm plating assumed). It fails above 20 K. The
+  committed board passes: at most 11 K, on `TEC_CS`. No board's copper changed.
+
+### Changed
+
+- `docs/controller.md`: the supply table gains current, rise and vias. It no longer says the whole cooler
+  path is 0.8 mm: `TEC_CS` is 0.5 mm.
+
 ## [0.3.0] - 2026-12-16
 
 The cooler is a catalogue part now, with its values in the thermal simulation, the twin and the 3D assembly.

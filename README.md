@@ -1,7 +1,7 @@
 # PICdemo02: an InP transceiver chip demonstrator with a network port and a 10 Gb/s data path
 
 [![check](https://github.com/unipicto/PICdemo02/actions/workflows/check.yml/badge.svg)](https://github.com/unipicto/PICdemo02/actions/workflows/check.yml)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25247386.svg)](https://doi.org/10.5281/zenodo.25247386)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25247386-blue)](https://doi.org/10.5281/zenodo.25247386)
 ![status: simulated, not fabricated](https://img.shields.io/badge/status-simulated%2C%20not%20fabricated-orange)
 ![code: MIT](https://img.shields.io/badge/code-MIT-blue)
 ![hardware: CERN-OHL-P-2.0](https://img.shields.io/badge/hardware-CERN--OHL--P--2.0-blue)

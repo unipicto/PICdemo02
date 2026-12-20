@@ -46,6 +46,9 @@ jobs:
       - run: kicad-cli pcb drc --severity-all --schematic-parity --exit-code-violations -o /tmp/drc_c.rpt controller/controller.kicad_pcb
       - run: kicad-cli pcb drc --severity-all --exit-code-violations -o /tmp/drc_s.rpt standin/standin.kicad_pcb
       - run: kicad-cli pcb drc --severity-all --schematic-parity --exit-code-violations -o /tmp/drc_l.rpt linecard/linecard.kicad_pcb
+      # the controller's high-current paths: copper width, temperature rise and vias (the script needs numpy beside KiCad's Python)
+      - run: python3 -c "import numpy" || (apt-get update -qq && apt-get install -y -qq python3-numpy)
+      - run: python3 controller/check_supply.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: reports, path: /tmp/*.rpt}

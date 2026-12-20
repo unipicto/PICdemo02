@@ -13,6 +13,8 @@ board's copper is at least a minor version.
   whole current must pass (IPC-2221; 35 µm copper and 18 µm plating assumed). It fails above 20 K. The
   committed board passes: tracks at most 12 K; vias at most 17 K, on the single via of the 12 V input at an
   estimated 2.2 A. No board's copper changed.
+- The supply check runs in every `./build.sh controller`, not only after a routing run, and as a step of the
+  `check` workflow.
 
 ### Changed
 

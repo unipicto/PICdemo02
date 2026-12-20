@@ -72,6 +72,8 @@ if [ "${1:-}" = controller ]; then
     (cd controller && "$KICAD/kicad-cli" pcb export pos -o fab/controller-pos.csv --format csv --units mm --use-drill-file-origin controller.kicad_pcb > /dev/null)
     (cd controller && "$KICAD/kicad-cli" pcb export step -o controller.step --subst-models --force --drill-origin controller.kicad_pcb > /dev/null)
     (cd controller && "$KICAD/kicad-cli" pcb export pdf -o drawings/placement.pdf -l "Edge.Cuts,F.SilkS,F.Fab,B.Fab" --mode-single --black-and-white --include-border-title --scale 1.5 controller.kicad_pcb > /dev/null)
+  else
+    "$KICAD/python" controller/check_supply.py | tail -1      # the committed board: widths, temperature rise, vias
   fi
 fi
 if [ "${1:-}" = linecard ]; then

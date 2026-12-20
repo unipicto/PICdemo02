@@ -79,6 +79,7 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 - After that the PC sees a standard debug probe and a serial port. Any tool that speaks that probe
   protocol can flash and debug the controller.
 - A 5-pin header carries the same debug signals for an external probe.
+- The watchdog keeps counting while a debugger holds the processor: a stop of more than 0.5 s ends in a reset.
 - The controller's own USB port is a serial port only. Its boot pin is tied low: it cannot be flashed
   through that port.
 
@@ -251,13 +252,13 @@ absorber pins (TERM, TERMb) to ground, both as the circuit intends. Heights are 
 
 ## Firmware (`firmware/`)
 
-`cargo test` runs 22 tests on a PC: everything off after reset and until `start`; the cooler is enabled
+`cargo test` runs 23 tests on a PC: everything off after reset and until `start`; the cooler is enabled
 at zero current, then regulates; no laser current before the temperature has held for the settle time;
 the rails come on one step before any current; currents ramp at a bounded rate; values beyond full scale
 or of the wrong sign are refused; every fault switches everything off, latches, and erases the set
 values; a silent host trips the watchdog when it is enabled; `read` reports in mA, V and A; the converter gain register is never
 written; a 200 000-step random walk never shows a converter code while the rails are off. Line card: its enable
-comes only after the modulator bias has arrived and survives a sweep; the driver and the module's transmitter
+comes only after the modulator bias has arrived, never while that bias is zero, and survives a sweep; the driver and the module's transmitter
 are released only after the driver's registers read back; a driver that never answers is reported and nothing
 is released; the two expander pins with pull-ups are never driven high (checked against a model of the card's bus).
 
@@ -273,6 +274,9 @@ direct cable does. `ip` on any port shows the address.
 Without the module that part ends at start-up and the rest runs on.
 It also drives the line card's enable pin and reads the card's two-wire bus (PA15, PB9; 100 kHz) every 0.2 s in
 a task of its own: each transfer gives up after 20 ms, so an empty header cannot hold the control step.
+The processor's independent watchdog is started before anything else, with a limit of 0.5 s, and reloaded at the
+end of every control step and nowhere else. A halt or a hang in any part of the program therefore resets the
+chip: the pull resistors hold the enables off meanwhile, and it comes up `Off` with the set values gone.
 Built: `firmware/picdemo02-controller.hex`, 108 kB of the 512 kB flash. Never run on a board.
 
 - Build: `rustup target add thumbv7em-none-eabihf`, then `cargo build --release` in `firmware/board/`.

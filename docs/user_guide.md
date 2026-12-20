@@ -107,8 +107,8 @@ module: in, light yes, fault no, 35.0 C, tx 0.500 mW, rx 0.250 mW; to chip: lock
 Other answers: `no line card` (nothing answers on the header), `retimer: no answer`.
 
 The card switches on by itself, last of all: in `Running`, once every set value has been reached. The modulator's
-bias is one of them, so set `MZT1` before `start`: the firmware waits for the value it was given and cannot know
-whether a bias of zero was meant. `stop` or any fault takes the card's enable away with everything else. A locked eye is not an error
+bias is one of them, and the card waits for it: while `MZT1` is zero the card stays off. Set `MZT1` before or
+after `start`; the card comes on when the bias has arrived, and then stays on through a sweep, through zero too. `stop` or any fault takes the card's enable away with everything else. A locked eye is not an error
 count: for the error ratio use the partner equipment's frame counters or an error detector
 ([application note 4](app_notes.md)).
 
@@ -123,6 +123,7 @@ and set the values again.
 | `Fault(TooHot)` | thermistor node below 0.76 V, about 45 °C | cooler polarity, heat sinking of the base plate |
 | `Fault(Supply)` | 12 V input outside 10.8 to 13.2 V | the supply and its cable |
 | `Fault(HostSilent)` | a network client started or set something and then sent nothing for 10 s; or no command for longer than the host watchdog time | network: keep the client talking (`picdemo.py <host>:5025 hold`). The host watchdog for the serial ports is off in the released firmware (`watchdog_ms: 0` in `firmware/src/lib.rs`) and can only be changed by rebuilding |
+| `Off` without a `stop`, set values gone | the processor restarted: its watchdog reset it after a halt or a hang of more than 0.5 s, or the supply dipped | set the values and `start` again; if it happens twice, note what was running |
 
 ## Board facts
 

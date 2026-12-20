@@ -356,7 +356,9 @@ impl Controller {
                 for (now, want) in self.out.dac.iter_mut().zip(self.target) {
                     *now = if *now < want { now.saturating_add(step).min(want) } else { now.saturating_sub(step).max(want) };
                 }
-                self.out.lc_en |= self.out.dac == self.target;
+                // A bias of zero counts as not set: the card waits for one. Once on it stays on, so a sweep through zero does not switch its supply.
+                let biased = BIAS.iter().any(|ch| ch.name == "MZT1" && self.target[ch.index] != 0);
+                self.out.lc_en |= biased && self.out.dac == self.target;
             }
             _ => {}
         }
@@ -907,6 +909,7 @@ mod tests {
                              (Inputs { supply_mv: 14_000, ..GOOD }, Fault::Supply)] {
             let mut c = running();
             c.set("SOA", 120.0).unwrap();
+            c.set("MZT1", -3.0).unwrap();
             for _ in 0..500 {
                 c.tick(&GOOD, 10);
             }
@@ -985,6 +988,26 @@ mod tests {
         }
         c.stop();
         assert!(!c.tick(&GOOD, 10).lc_en);
+    }
+
+    #[test]
+    fn the_line_card_waits_for_a_modulator_bias() {
+        let mut c = running();
+        c.set("SOA", 120.0).unwrap();
+        c.set("MZT1b", -3.0).unwrap();
+        for _ in 0..500 {
+            assert!(!c.tick(&GOOD, 10).lc_en, "no swing on a modulator whose bias was never set");
+        }
+        c.set("MZT1", -0.5).unwrap();
+        for _ in 0..500 {
+            let out = *c.tick(&GOOD, 10);
+            assert!(!out.lc_en || out.dac == c.target, "the swing must not come before the modulator bias");
+        }
+        assert!(c.outputs().lc_en);
+        c.set("MZT1", 0.0).unwrap();
+        for _ in 0..500 {
+            assert!(c.tick(&GOOD, 10).lc_en, "a sweep through zero must not switch the driver's supply");
+        }
     }
 
     /// The card model with its enable pin following `enable`, polled `rounds` times at 200 ms.

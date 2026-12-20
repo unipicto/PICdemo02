@@ -21,6 +21,17 @@ board's copper is at least a minor version.
 - `docs/controller.md`: the supply table gains current, rise and vias. It no longer says the whole cooler
   path is 0.8 mm: `TEC_CS` is 0.5 mm.
 
+### Fixed
+
+- Firmware: the processor's independent watchdog now runs (0.5 s, reloaded once per control step). Before, a
+  halt or a hang left the enables and set values as they were, with nothing watching the temperature. A reset
+  brings everything up off, and the pull resistors hold the enables off meanwhile. Never run on a board:
+  bring-up step B15 is new.
+- Firmware: the line card's enable waits for a modulator bias other than zero on `MZT1`. Before, `start` with
+  no bias set enabled the driver at once, and so did a bias sweep that begins at zero. Once on, the card stays
+  on through a sweep, through zero too. 23 tests, one of them new.
+- `firmware/picdemo02-controller.hex` is rebuilt from this source; it is no longer the image released with 0.2.0.
+
 ## [0.3.0] - 2026-12-16
 
 The cooler is a catalogue part now, with its values in the thermal simulation, the twin and the 3D assembly.

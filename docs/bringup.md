@@ -61,6 +61,7 @@ Supply: 12 V, current limit 0.5 A for these steps. All voltages against GND.
 | B12 | Remove the 10 kΩ thermistor stand-in while running. | All currents at zero and rails off within 20 ms; `status` answers `Fault(Thermistor)`. | `firmware/src/lib.rs` (one control tick); 20 ms: judgement |
 | B13 | Bias outputs MZT1, MZT1b at −2, −4 and −8 V set. | Within ±1 % ±20 mV. | `controller/channels.csv`; tolerance: judgement |
 | B14 | Switch the 12 V supply off and on ten times with the dummy loads fitted, oscilloscope on GAIN. | No current pulse above 5 mA at switch-on or switch-off. | judgement; not simulated: this is the check of the switch-on behaviour |
+| B15 | Watchdog: while `Running` with the dummy loads fitted, halt the processor through the probe and leave it halted. | All currents at zero and rails off within 1 s; `status` then answers `Off`. | `firmware/board/src/main.rs` (`WATCHDOG_US`, 0.5 s); 1 s: judgement |
 
 Do not plug the controller onto a chip board until B1 to B14 pass.
 

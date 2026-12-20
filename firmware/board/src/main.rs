@@ -21,6 +21,7 @@ use embassy_stm32::spi::{self, Spi};
 use embassy_stm32::time::Hertz;
 use embassy_stm32::usart::{self, BufferedUart};
 use embassy_stm32::usb::{self, Driver};
+use embassy_stm32::wdg::IndependentWatchdog;
 use embassy_stm32::{bind_interrupts, peripherals, Config};
 use embassy_sync::blocking_mutex::{raw::CriticalSectionRawMutex, Mutex};
 use embassy_time::{Duration, Ticker};
@@ -42,6 +43,8 @@ bind_interrupts!(struct Irqs {
 });
 
 const TICK_MS: u32 = 10;
+/// The independent watchdog resets the chip when the control loop has not finished a round for this long (50 rounds).
+const WATCHDOG_US: u32 = 500_000;
 const NET_PORT: u16 = 5025;
 /// The line card's bus is read this often.
 const LINK_MS: u32 = 200;
@@ -172,6 +175,10 @@ async fn main(_spawner: Spawner) {
         config.rcc.mux.adc12sel = mux::Adcsel::SYS;
     }
     let p = embassy_stm32::init(config);
+    // A halt (panic_halt) or a hang anywhere stops the control loop below: the chip is then reset within
+    // WATCHDOG_US and comes up with everything off, held there by the board's pull resistors meanwhile.
+    let mut watchdog = IndependentWatchdog::new(p.IWDG, WATCHDOG_US);
+    watchdog.unleash();
 
     // Enables first, held off; the board's pull resistors already hold them off while the chip starts.
     let mut en_vq = Output::new(p.PB12, Level::Low, Speed::Low);
@@ -251,6 +258,7 @@ async fn main(_spawner: Spawner) {
             LC_EN.store(out.lc_en, Ordering::Relaxed);
             led_ok.set_level((state == ctl::State::Running).into());
             led_fault.set_level(matches!(state, ctl::State::Fault(_)).into());
+            watchdog.pet(); // only here: a round that read, decided and wrote its outputs
             ticker.next().await;
         }
     };

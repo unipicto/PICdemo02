@@ -57,7 +57,7 @@ current source cannot exceed 135 % of its full scale whatever the converter says
   stand-in front end, which 1.5 A would destroy (`standin/limits.py`).
 - **LINE CARD header** (2x4, 2.54 mm): 12 V and ground on two pins each, a two-wire bus with 4.7 kΩ pull-ups,
   an enable (low at reset) and an interrupt. The card makes its own supplies from 12 V. The firmware raises the
-  enable only in `Running`, after every set value has been reached, and reads the card five times a second
+  enable only in `Running`, after every set value has been reached and only once the bias `MZT1` is not zero, and reads the card five times a second
   (`link`). The interrupt pin is not used.
 - **RADIO header** (1x6, not fitted): 3.3 V, ground, a serial port and an enable. No firmware uses it. A
   2.4 GHz transmitter lies inside the receiver's band; check the 3.3 V budget before fitting a module.
@@ -79,7 +79,8 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 - After that the PC sees a standard debug probe and a serial port. Any tool that speaks that probe
   protocol can flash and debug the controller.
 - A 5-pin header carries the same debug signals for an external probe.
-- The watchdog keeps counting while a debugger holds the processor: a stop of more than 0.5 s ends in a reset.
+- From memory, to check at bring-up: the watchdog keeps counting while a debugger holds the processor, unless the
+  debug tool freezes it. A stop of more than 0.5 s can then end in a reset.
 - The controller's own USB port is a serial port only. Its boot pin is tied low: it cannot be flashed
   through that port.
 

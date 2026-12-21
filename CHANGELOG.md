@@ -47,6 +47,8 @@ board's copper is at least a minor version.
 - `inp_blocks.py` refuses to build unless `cpw_fieldsolve.EPS` is the value for InP. The solver takes its
   substrate from that one setting, which is changed to size the board and carrier lines; left changed, the chip's
   feed would have been solved for the wrong material and its own 50 ohm check would still have passed.
+- `./build.sh images` stops when the export of the 3D parts fails. FreeCAD ends as a success when its script
+  raises, so the renders went on with the parts of the build before.
 
 ## [0.3.0] - 2026-12-16
 

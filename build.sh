@@ -124,7 +124,7 @@ if [ "${1:-}" = images ]; then
     "$KICAD/kicad-cli" pcb export glb -f --drill-origin --subst-models --include-tracks --include-pads --include-zones \
       --include-silkscreen --include-soldermask -o "images/_build/$(basename $b).glb" $b.kicad_pcb > /dev/null
   done
-  "$FREECAD" images/export_parts.py > /dev/null
+  "$FREECAD" images/export_parts.py | grep "OK:"            # FreeCAD exits 0 when the script raises
   for m in assembled exploded detail ports network; do
     "$BLENDER" -b --factory-startup -P images/render_stack.py -- images/stack_$m.png $m 1920 1200 128 | grep "OK:"
   done

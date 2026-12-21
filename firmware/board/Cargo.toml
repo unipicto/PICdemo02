@@ -1,6 +1,6 @@
 [package]
 name = "picdemo02-board"
-version = "0.2.0"
+version = "0.3.1"
 edition = "2021"
 license = "MIT"
 description = "PICdemo02 controller firmware for the board's STM32G474: pins, converters, serial ports and the network port around picdemo02-control"

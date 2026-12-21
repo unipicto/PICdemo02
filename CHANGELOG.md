@@ -6,6 +6,12 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-21
+
+Fixes from a review of the whole repository: two in the firmware, the rest in the checks and the tools.
+No board's copper and no result in `results/` changed. The firmware changed, so its crates are 0.3.1 and
+`firmware/picdemo02-controller.hex` is built from this source. Nothing was run on a board.
+
 ### Added
 
 - `controller/check_supply.py` holds a worst-case current for the cooler paths, the 12 V input, the feed to
@@ -31,6 +37,7 @@ board's copper is at least a minor version.
   no bias set enabled the driver at once, and so did a bias sweep that begins at zero. Once on, the card stays
   on through a sweep, through zero too. 23 tests, one of them new.
 - `firmware/picdemo02-controller.hex` is rebuilt from this source; it is no longer the image released with 0.2.0.
+  The firmware crates go from 0.2.0 to 0.3.1.
 - Checks that reported a problem and still ended as a success now stop the build: `./build.sh fields` (its
   exit status was thrown away), `thermal_sim.py` on FAIL, `electrode_sim.py` on CHECK, `controller/spice_check.py`
   on "check" and `link_sim.py` on a FAIL row (the workflow's text search for FAIL is gone). No result changed.

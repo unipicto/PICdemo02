@@ -37,8 +37,9 @@ stage with the tools in their default places.
 2. Run the checks the CI runs:
    - `cargo test --manifest-path firmware/Cargo.toml`
    - `python tools/picdemo.py --selftest`
-   - `python link_sim.py` and confirm `results/summary.md` has no FAIL
+   - `python link_sim.py`: it ends with an error when a row of `results/summary.md` is FAIL
    - KiCad rule checks (`kicad-cli pcb drc`, `kicad-cli sch erc`) at zero for any board you touched
+   - `controller/check_supply.py` and `controller/fit_check.py` with KiCad's Python, for the controller or the chip board
 3. Add a line to `CHANGELOG.md` under "Unreleased". If a number in `results/` changed,
    say by how much and why.
 4. Keep documents plain: describe parts by function ("a USB-C debug probe"), and put part

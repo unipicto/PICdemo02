@@ -40,6 +40,8 @@ board's copper is at least a minor version.
   closer than 3 mm; before, the two zones met on `TEC_LX1` and hid the copper between the pads. That net now
   reads 0.60 mm and 8 K, was 0.80 mm and 5 K (it still passes; the copper is unchanged). A path with a current
   that is not joined on the outer layers now fails; before, it was only printed.
+- `tools/picdemo.py`: a sweep that stops part-way, on a fault or on Ctrl-C, writes the rows it has read. Before,
+  the file was written only after the last step, so a fault lost the whole run. The self-test covers it.
 
 ## [0.3.0] - 2026-12-16
 

@@ -151,7 +151,8 @@ python tools/picdemo.py COM5 status
 python tools/picdemo.py COM5 li GAIN 0 120 5      # laser power curve: steps GAIN, logs MON, writes li_GAIN.csv
 ```
 
-See the file's header for its use as a library.
+A sweep that stops part-way, on a fault or on Ctrl-C, still writes the rows it has read. See the file's header for
+its use as a library.
 
 ## Network port
 

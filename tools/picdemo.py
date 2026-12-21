@@ -79,33 +79,38 @@ KEEP_ALIVE = 3.0     # s between commands at most; the board's network watchdog 
 
 
 def li(board, channel, lo, hi, step, settle=0.5, path=None):
-    """Steps one current, records all readings at each step; returns the rows and writes a CSV."""
+    """Steps one current, records all readings at each step; returns the rows and writes a CSV.
+    A fault or Ctrl-C part-way still writes the rows read so far, then raises."""
     rows, n = [], int(round((hi - lo) / step))
     board.cmd("set %s %g" % (channel, lo))
     board.start()
-    for k in range(n + 1):
-        value = lo + k * step
-        board.cmd("set %s %g" % (channel, value))
-        wait = settle + abs(step) / 150              # the board ramps at about full scale per second
-        while wait > KEEP_ALIVE:                     # a long settle must not look like a client that went away
-            time.sleep(KEEP_ALIVE); board.status(); wait -= KEEP_ALIVE
-        time.sleep(wait)
-        st = board.status()
-        if st != "Running":
-            raise RuntimeError("stopped at %s = %g: %s" % (channel, value, st))
-        rows.append(dict({channel: value}, **board.read()))
-        print("%s %7.2f  MON %.3f mA  ITEC %.3f A" % (channel, value, rows[-1]["MON"], rows[-1]["ITEC"]))
-    board.cmd("set %s 0" % channel)
-    with open(path or "li_%s.csv" % channel, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        w.writeheader(); w.writerows(rows)
+    try:
+        for k in range(n + 1):
+            value = lo + k * step
+            board.cmd("set %s %g" % (channel, value))
+            wait = settle + abs(step) / 150              # the board ramps at about full scale per second
+            while wait > KEEP_ALIVE:                     # a long settle must not look like a client that went away
+                time.sleep(KEEP_ALIVE); board.status(); wait -= KEEP_ALIVE
+            time.sleep(wait)
+            st = board.status()
+            if st != "Running":
+                raise RuntimeError("stopped at %s = %g: %s" % (channel, value, st))
+            rows.append(dict({channel: value}, **board.read()))
+            print("%s %7.2f  MON %.3f mA  ITEC %.3f A" % (channel, value, rows[-1]["MON"], rows[-1]["ITEC"]))
+        board.cmd("set %s 0" % channel)
+    finally:
+        if rows:
+            with open(path or "li_%s.csv" % channel, "w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0]))
+                w.writeheader(); w.writerows(rows)
     return rows
 
 
 class FakeLink:
-    """Stands in for the serial port in the self-test: answers like the firmware, MON = 0.01 mA per mA above 10 mA."""
-    def __init__(self):
-        self.state, self.gain, self.sent, self.reply = "Off", 0.0, [], b""
+    """Stands in for the serial port in the self-test: answers like the firmware, MON = 0.01 mA per mA above 10 mA.
+    Goes to a fault when GAIN is set to `trip` or more."""
+    def __init__(self, trip=float("inf")):
+        self.state, self.gain, self.sent, self.reply, self.trip = "Off", 0.0, [], b"", trip
 
     def write(self, data):
         line = data.decode().strip(); self.sent.append(line)
@@ -113,7 +118,9 @@ class FakeLink:
         if w[0] == "start": self.state, r = "Running", "ok"
         elif w[0] == "stop": self.state, r = "Off", "ok"
         elif w[0] == "status": r = self.state
-        elif w[0] == "set" and w[1] == "GAIN": self.gain, r = float(w[2]), "ok"
+        elif w[0] == "set" and w[1] == "GAIN":
+            self.gain, r = float(w[2]), "ok"
+            if self.gain >= self.trip: self.state = "Fault(TooHot)"
         elif w[0] == "read":
             mon = 0.01 * max(self.gain - 10, 0) if self.state == "Running" else 0
             r = "MON %.3f mA, MONb 0.000 mA, PD2 0.000 mA, PD3 0.000 mA, PD4 0.000 mA, NTC 1.250 V, MZT2 0.000 V, MZT2b 0.000 V, ITEC 0.100 A" % mon
@@ -137,6 +144,17 @@ def selftest():
         rows = li(b, "GAIN", 0, 40, 10, settle=0, path=os.path.join(tempfile.mkdtemp(), "li.csv"))
     assert [r["GAIN"] for r in rows] == [0, 10, 20, 30, 40] and abs(rows[-1]["MON"] - 0.3) < 1e-9, rows
     assert link.sent[-2:] == ["set GAIN 0", "stop"] and link.state == "Off", link.sent      # ends at zero, stopped
+    link, path = FakeLink(trip=30), os.path.join(tempfile.mkdtemp(), "li.csv")
+    try:
+        with Board(None, link=link) as b:
+            li(b, "GAIN", 0, 40, 10, settle=0, path=path)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("a fault during a sweep must raise")
+    with open(path, newline="") as f:
+        assert [r["GAIN"] for r in csv.DictReader(f)] == ["0", "10", "20"], "the rows before a fault must be kept"
+    assert link.sent[-1] == "stop", link.sent
     try:
         Board(None, link=link).cmd("reboot")
     except ValueError:

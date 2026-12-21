@@ -42,6 +42,8 @@ board's copper is at least a minor version.
   that is not joined on the outer layers now fails; before, it was only printed.
 - `tools/picdemo.py`: a sweep that stops part-way, on a fault or on Ctrl-C, writes the rows it has read. Before,
   the file was written only after the last step, so a fault lost the whole run. The self-test covers it.
+- `tools/picdemo.py hold`: a mistyped or refused command is reported and the session goes on. Before, it ended
+  the session, which stops the board.
 
 ## [0.3.0] - 2026-12-16
 

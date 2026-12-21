@@ -176,7 +176,8 @@ python tools/picdemo.py localhost:5025 li GAIN 0 120 5
   `Fault(HostSilent)`; another connection that only reads does not prevent that, one that sets something
   takes the session over. Sweeps keep talking by themselves. For manual work run
   `python tools/picdemo.py <host>:5025 hold`: it keeps one connection open, takes your commands line by
-  line and keeps the session alive between them. The board serves one network client at a time, so while
+  line and keeps the session alive between them. A mistyped or refused command is reported and the session
+  goes on. The board serves one network client at a time, so while
   `hold` runs, no other network program gets through; the serial ports still do.
 - The serial ports keep working as before and are never restricted. A `stop` from any port ends a network session.
 - There is no password and no encryption. Use the port on a bench network only; see `SECURITY.md`.

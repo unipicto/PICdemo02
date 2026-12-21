@@ -199,7 +199,10 @@ if __name__ == "__main__":
             try:
                 for line in iter(input, ""):
                     with lock:
-                        print(b.cmd(line), flush=True)
+                        try:
+                            print(b.cmd(line), flush=True)
+                        except ValueError as e:        # a typo or a refused command must not end the session and stop the board
+                            print(e, flush=True)
             except (KeyboardInterrupt, EOFError):
                 pass
     elif len(a) >= 5 and a[1] == "li":

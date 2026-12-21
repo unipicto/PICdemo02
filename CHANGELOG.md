@@ -8,7 +8,8 @@ board's copper is at least a minor version.
 
 ## [0.3.1] - 2026-12-21
 
-Fixes from a review of the whole repository: two in the firmware, the rest in the checks and the tools.
+The supply check gains currents and temperature rise; a review of the whole repository then brought the fixes
+below: two in the firmware, the rest in the checks and the tools.
 No board's copper and no result in `results/` changed. The firmware changed, so its crates are 0.3.1 and
 `firmware/picdemo02-controller.hex` is built from this source. Nothing was run on a board.
 

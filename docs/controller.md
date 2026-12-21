@@ -152,7 +152,9 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 
 **Supply paths, measured** by `check_supply.py`: each net's copper (tracks, pads, vias, pours) is drawn
 on a 0.05 mm grid and the widest track that fits all the way from source to load is found. The last
-1.5 mm at a pin is not judged. Required: 0.5 mm on the three cooler nets.
+1.5 mm at a pin is not judged, or less where source and load are closer than 3 mm, so that the copper between two
+near pads is always judged (`TEC_LX1`: pads 2 mm apart, 0.60 mm between them). Required: 0.5 mm on the three cooler nets.
+A path with a current that is not joined on the outer layers at all fails.
 
 The script also holds a worst-case current for the cooler paths, the 12 V input, the feed to the two
 converters and the line card's feed,
@@ -169,9 +171,9 @@ whole current. Vias that share a current are not judged.
 | V5 | L1.2 | U33.18 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
 | V5 | L1.2 | U33.20 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
 | V5 | L1.2 | U33.1 | 0.50 | 1.0 | 4 | 4 x 0.40 mm drill, 3 K |
-| TEC_LX1 | L3.1 | U33.19 | 0.80 | 1.5 | 5 | none |
-| TEC_LX1 | L3.1 | U33.21 | 0.80 | 1.5 | 5 | none |
-| TEC_LX1 | L3.1 | U33.23 | 0.80 | 1.5 | 5 | none |
+| TEC_LX1 | L3.1 | U33.19 | 0.60 | 1.5 | 8 | none |
+| TEC_LX1 | L3.1 | U33.21 | 0.60 | 1.5 | 8 | none |
+| TEC_LX1 | L3.1 | U33.23 | 0.60 | 1.5 | 8 | none |
 | TEC_LX2 | L4.1 | U33.6 | 0.80 | 1.5 | 5 | none |
 | TEC_LX2 | L4.1 | U33.8 | 0.80 | 1.5 | 5 | none |
 | TEC_LX2 | L4.1 | U33.10 | 0.80 | 1.5 | 5 | none |
@@ -219,7 +221,8 @@ whole current. Vias that share a current are not judged.
 **Fit over the chip board** (`fit_check.py`, plan view only): 29 socket pins sit on 5 headers pin for
 pin with matching signals, two screw holes line up, and no chip-board part lies under the controller
 except the mating headers. The controller leaves three header pins open (R1, R2, TPD) and ties the two
-absorber pins (TERM, TERMb) to ground, both as the circuit intends. Heights are not checked.
+absorber pins (TERM, TERMb) to ground, both as the circuit intends; any other signal pin tied to ground fails.
+Heights are not checked. The check runs in the `check` workflow and in every `./build.sh board` and `./build.sh controller`.
 
 - Fabrication files: `fab/` (Gerber for 4 copper layers, mask, paste, silk, outline; drill files and
   maps; placement list) and `controller.step`.

@@ -3,7 +3,8 @@ the temperature rise that width gives at the path's worst-case current, and the 
 
 The net's copper on both outer layers (tracks, pads, vias, filled pours) is drawn on a 0.05 mm grid. For a width w the
 drawing is shrunk by w/2; if source and load are still joined, copper at least w wide runs between them. Within
-REACH of a source or load pad the width is not judged (a pin narrower than the track needs a neck there), and a via
+REACH of a source or load pad the width is not judged (a pin narrower than the track needs a neck there; less than
+REACH where source and load are close, so that the two zones never meet and hide the copper between them), and a via
 joins the layers wherever shrunk copper lies within REACH_VIA of it.
 
 Rise: IPC-2221 for outer layers, I = 0.048 x dT^0.44 x A^0.725 (A in square mil), on the measured width x COPPER.
@@ -139,8 +140,13 @@ def joined(short, source, loads, width, without=None):
         q = pad.GetBoundingBox(); (i0, j0), (i1, j1) = ij(mm(q.GetLeft()) - reach, mm(q.GetTop()) - reach), ij(mm(q.GetRight()) + reach, mm(q.GetBottom()) + reach)
         return [l for l in LAYERS if pad.HasHole() or pad.IsOnLayer(l)], max(i0, 0), max(j0, 0), i1, j1
 
+    def gap(a, b):                                        # clear distance between two pads' boxes, mm
+        p, q = a.GetBoundingBox(), b.GetBoundingBox()
+        return math.hypot(mm(max(q.GetLeft() - p.GetRight(), p.GetLeft() - q.GetRight(), 0)), mm(max(q.GetTop() - p.GetBottom(), p.GetTop() - q.GetBottom(), 0)))
+
+    reach = max(min(REACH, min(gap(pad_of[source], pad_of[name]) for name in loads) / 2 - G), 0)
     seen = {l: np.zeros((h, w), bool) for l in LAYERS}
-    ls, i0, j0, i1, j1 = near(pad_of[source], REACH)
+    ls, i0, j0, i1, j1 = near(pad_of[source], reach)
     stack = [(l, i, j) for l in ls for i, j in zip(*np.nonzero(ok[l][i0:i1 + 1, j0:j1 + 1]))]
     stack = [(l, i + i0, j + j0) for l, i, j in stack]
     for s in stack:
@@ -165,7 +171,7 @@ def joined(short, source, loads, width, without=None):
                         seen[o][a, b] = True; stack.append((o, a, b))
     out = []
     for name in loads:
-        ls, i0, j0, i1, j1 = near(pad_of[name], REACH)
+        ls, i0, j0, i1, j1 = near(pad_of[name], reach)
         if any(seen[l][i0:i1 + 1, j0:j1 + 1].any() for l in ls):
             out.append(name)
     return out
@@ -192,6 +198,8 @@ for short, source, loads, need, amps in PATHS:
               "-" if not amps else ", ".join("%d x %.2f mm drill, %.0f K" % v for v in hot) or "none"))
         if need and wide < need:
             bad.append("%s to %s: %.2f mm, needs %.1f" % (source, name, wide, need))
+        elif amps and not wide:
+            bad.append("%s to %s: carries %.1f A and is not joined on the outer layers" % (source, name, amps))
         if warm is not None and warm > RISE:
             bad.append("%s to %s: %.0f K at %.1f A in %.2f mm" % (source, name, warm, amps, wide))
         bad += ["%s to %s: via with %.2f mm drill, %.0f K at %.1f A" % (source, name, drill, k, amps) for _, drill, k in hot if k > RISE]

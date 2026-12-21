@@ -19,6 +19,7 @@ few K/W); use measured values once the stack is built.
 """
 import csv
 import os
+import sys
 
 import gmsh
 import matplotlib
@@ -219,6 +220,8 @@ def write(results, corr, mesh):
     with open(os.path.join(OUT, "thermal.txt"), "w") as f:
         f.write("\n".join(lines))
     print("\n".join(lines))
+    if any(l.startswith("- FAIL") for l in lines):
+        sys.exit("thermal_sim: the cooler does not carry the heat inside the driver's limits")
 
 
 def plot(maps, rbasis, rtemp, results):

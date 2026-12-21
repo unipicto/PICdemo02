@@ -186,8 +186,8 @@ Cc ctli 0 100n
     with open(os.path.join(OUT, "spice.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print("\n".join(lines[4:]))
-    failed = [r for r in rows if r[-1] == "FAIL"]
-    sys.exit("FAILED: %d cases" % len(failed) if failed else 0)
+    failed = [r for r in rows if r[-1] != "pass"]             # "check" stops the build too: it is a result to look at
+    sys.exit("spice_check, not passed:\n  " + "\n  ".join(" | ".join(r) for r in failed) if failed else 0)
 
 
 if __name__ == "__main__":

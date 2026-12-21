@@ -26,7 +26,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python tools/picdemo.py --selftest
       # the link model must pass every limit (an exact match with the committed summary would depend on library versions)
-      - run: python link_sim.py && ! grep -q FAIL results/summary.md
+      - run: python link_sim.py
   boards:
     runs-on: ubuntu-latest
     container:
@@ -49,6 +49,8 @@ jobs:
       # the controller's high-current paths: copper width, temperature rise and vias (the script needs numpy beside KiCad's Python)
       - run: python3 -c "import numpy" || (apt-get update -qq && apt-get install -y -qq python3-numpy)
       - run: python3 controller/check_supply.py
+      # the controller's sockets and screw holes over the chip board's headers
+      - run: python3 controller/fit_check.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: reports, path: /tmp/*.rpt}

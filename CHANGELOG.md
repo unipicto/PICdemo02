@@ -31,6 +31,15 @@ board's copper is at least a minor version.
   no bias set enabled the driver at once, and so did a bias sweep that begins at zero. Once on, the card stays
   on through a sweep, through zero too. 23 tests, one of them new.
 - `firmware/picdemo02-controller.hex` is rebuilt from this source; it is no longer the image released with 0.2.0.
+- Checks that reported a problem and still ended as a success now stop the build: `./build.sh fields` (its
+  exit status was thrown away), `thermal_sim.py` on FAIL, `electrode_sim.py` on CHECK, `controller/spice_check.py`
+  on "check" and `link_sim.py` on a FAIL row (the workflow's text search for FAIL is gone). No result changed.
+- `controller/fit_check.py` runs in the `check` workflow and in every board and controller build, not only after a
+  routing run. A signal pin tied to ground passes only for the two absorber pins (`circuit.ABSORBERS`).
+- `controller/check_supply.py`: the zone at a pad where width is not judged shrinks where source and load are
+  closer than 3 mm; before, the two zones met on `TEC_LX1` and hid the copper between the pads. That net now
+  reads 0.60 mm and 8 K, was 0.80 mm and 5 K (it still passes; the copper is unchanged). A path with a current
+  that is not joined on the outer layers now fails; before, it was only printed.
 
 ## [0.3.0] - 2026-12-16
 

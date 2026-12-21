@@ -7,6 +7,8 @@ import sys
 
 import pcbnew
 
+from circuit import ABSORBERS
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DX = 34.0                                                 # the controller is drawn this far to the right of the chip board (make_board.py)
 mm = pcbnew.ToMM
@@ -27,7 +29,7 @@ for fp in ctl.GetFootprints():
             mated.add(q.GetParentFootprint().GetReference())
             if short(p).startswith("unconnected"):
                 open_pins.append("%s (%s.%s)" % (short(q), q.GetParentFootprint().GetReference(), q.GetNumber()))
-            elif short(p) == "GND" and short(q) != "GND":      # deliberate in circuit.py: the absorber diodes are shorted to ground
+            elif short(p) == "GND" and short(q) in ABSORBERS:  # deliberate in circuit.py: the absorber diodes are shorted to ground
                 grounded.append("%s (%s.%s)" % (short(q), q.GetParentFootprint().GetReference(), q.GetNumber()))
             elif short(p) != short(q):
                 bad.append("%s.%s is %s but sits on %s.%s, which is %s" % (fp.GetReference(), p.GetNumber(), short(p), q.GetParentFootprint().GetReference(), q.GetNumber(), short(q)))

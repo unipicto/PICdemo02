@@ -12,6 +12,7 @@ Gaussian AWG passbands, linear fibre with dispersion only, Gaussian noise). Repl
 each with measured data or a foundry compact model when a real PDK is used.
 """
 import os
+import sys
 
 import matplotlib
 matplotlib.use("Agg")
@@ -492,6 +493,8 @@ def main():
     for r in rows:
         print("%-58s %9s %-6s %-22s %s" % r)
     print("yield:", {k: round(float(v), 3) for k, v in yields.items()})
+    if any(r[4] == "FAIL" for r in rows):
+        sys.exit("link_sim: a limit is not met, see the FAIL rows above")
     print("OK:", OUT)
 
 

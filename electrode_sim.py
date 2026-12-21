@@ -14,6 +14,7 @@ shortcut: no bond pads and no feed track (their capacitance adds; about 80 fF fo
 polymer), the depletion width is the undoped core only (it grows with reverse bias, so C falls).
 """
 import os
+import sys
 from collections import OrderedDict
 
 import matplotlib
@@ -102,6 +103,8 @@ def main():
                  "%.2f pF per mm; %.1f ohm and RF index %.2f as a line" % (cap * 1e12, z, n_rf), fontsize=10)
     fig.colorbar(tc, ax=ax, label="V")
     fig.tight_layout(); fig.savefig(os.path.join(OUT, "electrode.png"), dpi=130)
+    if any(l.startswith("- CHECK") for l in lines):
+        sys.exit("electrode_sim: a result is outside its range, see results/electrode.txt")
 
 
 if __name__ == "__main__":

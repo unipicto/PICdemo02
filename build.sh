@@ -36,6 +36,7 @@ fi
 if [ "${1:-board}" = board ]; then
   "$KICAD/python" pcb/make_board.py | tail -1
   cli pcb drc --severity-all --exit-code-violations -o drc.rpt picdemo02.kicad_pcb
+  "$KICAD/python" controller/fit_check.py | tail -1           # the headers still sit under the controller's sockets
   "$KLAYOUT" -b -r pcb/make_carrier.py | tail -1
   cli pcb export gerbers -o fab/ --use-drill-file-origin -l "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.SilkS,B.SilkS,Edge.Cuts" picdemo02.kicad_pcb
   cli pcb export drill -o fab/ --format excellon --excellon-separate-th --drill-origin plot --generate-map --map-format pdf picdemo02.kicad_pcb
@@ -74,6 +75,7 @@ if [ "${1:-}" = controller ]; then
     (cd controller && "$KICAD/kicad-cli" pcb export pdf -o drawings/placement.pdf -l "Edge.Cuts,F.SilkS,F.Fab,B.Fab" --mode-single --black-and-white --include-border-title --scale 1.5 controller.kicad_pcb > /dev/null)
   else
     "$KICAD/python" controller/check_supply.py | tail -1      # the committed board: widths, temperature rise, vias
+    "$KICAD/python" controller/fit_check.py | tail -1         # and its fit on the chip board
   fi
 fi
 if [ "${1:-}" = linecard ]; then
@@ -137,6 +139,6 @@ if [ "${1:-}" = images ]; then
   "$PY" images/make_figures.py
 fi
 if [ "${1:-}" = fields ]; then
-  "$PY" pcb/bond_fieldcheck.py | grep ohm || true
+  "$PY" pcb/bond_fieldcheck.py | grep ohm
 fi
 echo "build OK: ${1:-chip and board}"

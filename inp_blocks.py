@@ -34,6 +34,7 @@ GSG_PITCH = 125                    # ground-signal-ground probe pitch for the RF
 GROUND_WIDTH = 80                  # width of the RF grounds beside the modulator's pad
 GROUND_REACH = 120                 # how far the grounds run past the start of the signal track
 EPS_INP = 12.4                     # relative permittivity of InP at RF
+assert cpw_fieldsolve.EPS == EPS_INP, "cpw_fieldsolve.EPS is set for another material: the feed would be solved for it"
 RF_PAD, DC_PAD, RF_CLEAR = (80, 70), 130, 20   # demofab pad metal (x, y) / square; metal clearance
 PORT_Y = [675 + con.PITCH * i for i in range(con.N_PORTS)]
 Y_LOOP1, Y_LOOP2, Y_OUT, Y_IN, Y_OUT2 = PORT_Y   # con.PORTS: alignment loop (x2), transmit 1, receive, transmit 2

@@ -44,6 +44,9 @@ board's copper is at least a minor version.
   the file was written only after the last step, so a fault lost the whole run. The self-test covers it.
 - `tools/picdemo.py hold`: a mistyped or refused command is reported and the session goes on. Before, it ended
   the session, which stops the board.
+- `inp_blocks.py` refuses to build unless `cpw_fieldsolve.EPS` is the value for InP. The solver takes its
+  substrate from that one setting, which is changed to size the board and carrier lines; left changed, the chip's
+  feed would have been solved for the wrong material and its own 50 ohm check would still have passed.
 
 ## [0.3.0] - 2026-12-16
 

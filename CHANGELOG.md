@@ -6,9 +6,12 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 The supply check no longer works from a list kept by hand. A reader's question after 0.3.1, whether the thin supply
 tracks had become a rule that runs every time, led to a look at what the rule covers. No board's copper changed.
-`results/spice.txt` gains two rows; no figure in it changed.
+`results/spice.txt` gains two rows; no figure in it changed: by the rule above that makes this a minor version.
+The firmware did not change: its crates stay at 0.3.1 and `firmware/picdemo02-controller.hex` is the image of 0.3.1.
 
 ### Added
 
@@ -38,6 +41,8 @@ tracks had become a rule that runs every time, led to a look at what the rule co
 - The current sources' feedback is tapped 7 to 25 mm along the track that carries the load current, so that copper
   adds to the sense resistor: the set current is up to 0.84 % low on the 150 mA sources, inside the 2 % of bring-up
   step B10 and eight times the resistor's 0.1 %. Reported by the check, not judged; the remedy needs a new routing run.
+- The line card's switch node is 0.60 mm wide under its 0.8 mm class. Its row judges heat only (9 K, two vias in
+  series at 13 K); widening it needs a new layout of that node.
 
 ## [0.3.1] - 2026-12-21
 

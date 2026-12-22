@@ -7,6 +7,8 @@ voltage across the sense resistor -> load. I = V_set x 0.499 / R_sense.
 Checked here, for the 150 mA (8.25 ohm) and the 20 mA (61.9 ohm) source, each into a laser-like diode:
   - accuracy at 10, 50 and 100 % of full scale (bring-up B10 allows +-2 % +-0.2 mA);
   - the hardware bound: a converter wrongly set to 5 V must give at most 135 % of full scale (B11);
+  - full scale again with TRACK_OHM between the transistor and the load: the track from the sense resistor to the
+    chip, which controller/check_supply.py holds the boards under;
   - a step from 0 to 80 %, and a small step at 80 %: overshoot and settling, as the sign of a stable loop;
   - the rail switched on (EN_VQ) with the set voltage at 0: no current pulse into the laser.
 And the cooler set-point: converter -> 10k -> CTLI, with 100k to the driver's 1.5 V reference and 100n: its
@@ -30,6 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "results")
 DLL = os.environ.get("NGSPICE", r"C:\Program Files\KiCad\10.0\bin\ngspice.dll")
 MIRROR, DAC_FS = 4.99 / 10.0, 2.5
+TRACK_OHM = 1.0                                           # track between sense resistor and chip: check_supply.py holds the boards to it
 
 MODELS = """
 .subckt amp inp inn out vcc vee
@@ -134,6 +137,11 @@ def main():
         rows.append((name, "converter at 5 V (fault)", "%.1f mA" % top, "at most %.1f mA (135 %%)" % (1.35 * full_ma),
                      "%.0f %% of full scale" % (top / full_ma * 100), "pass" if top <= 1.35 * full_ma * 1.01 else "FAIL"))
         ax[0].plot(vset, i_load / full_ma * 100, label="%s (%d mA, %g ohm)" % (name, full_ma, sense))
+        # full scale with the most track the boards may have between sense resistor and chip: the source must still reach it
+        sp.run(MODELS + source(sense, "dc 0").replace("Lw drn led 2n", "Rt drn trk %g\nLw trk led 2n" % TRACK_OHM), "dc vset 0 5 0.01")
+        got, want = float(np.interp(DAC_FS, sp.vec("set"), (5.0 - sp.vec("s2")) / sense * 1e3)), DAC_FS * MIRROR / sense * 1e3
+        rows.append((name, "100 %% of full scale through %g ohm of track" % TRACK_OHM, "%.2f mA" % got, "%.2f mA" % want,
+                     "%+.2f %%" % ((got / want - 1) * 100), "pass" if abs(got - want) <= 0.02 * want + 0.2 else "FAIL"))
         # transient: 0 -> 80 % at 0.5 ms, then 80 -> 88 % at 3 ms
         wave = "pwl(0 0 0.5m 0 0.501m %g 3m %g 3.001m %g)" % (0.8 * DAC_FS, 0.8 * DAC_FS, 0.88 * DAC_FS)
         sp.run(MODELS + source(sense, wave), "tran 0.2u 5m")      # from the operating point, rail already up

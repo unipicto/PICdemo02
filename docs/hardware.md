@@ -6,8 +6,8 @@ Status, stated plainly. Nothing has been built.
 - **Carrier** (`pcb/carrier/`): thin-film layout and bond list (`pcb/bonds.csv`, `pcb/drawings/bond_diagram.pdf`).
 - **Controller board rev B** (`controller/`): circuit as data, generated 23-page schematic whose netlist KiCad
   confirms pin by pin, electrical rule check at zero. Layout: see `docs/controller.md` for how far the routing got.
-- **Stand-in front end rev A** (`standin/`): a catalogue transmitter and receiver on the chip board's headers and jacks; laid out, rule check at zero.
-- **Line card rev A** (`linecard/`): the 10 Gb/s data path (module cage, retimer, modulator driver); circuit as data, generated schematic and board, rule check at zero.
+- **Stand-in front end rev A** (`standin/`): a catalogue transmitter and receiver on the chip board's headers and jacks; laid out, rule check at zero, supply paths judged (`docs/controller.md`).
+- **Line card rev A** (`linecard/`): the 10 Gb/s data path (module cage, retimer, modulator driver); circuit as data, generated schematic and board, rule check at zero, supply paths judged (`docs/controller.md`).
 - **Firmware** (`firmware/`): the control logic with tests that run on a PC, and the program for the controller's processor (`firmware/board/`, built, never run on a board).
 - **Procedures**: `docs/bringup.md`.
 

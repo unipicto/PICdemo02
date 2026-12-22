@@ -92,7 +92,7 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 | `kisym.py`, `make_schematic.py` | writes the 23-page KiCad schematic and asserts that KiCad's netlist equals `circuit.py` |
 | `make_board.py` | places every part and writes the rules: outline keep-outs, track widths per net |
 | `autoroute.py` | routes with Freerouting, imports the result, widens supply tracks, checks widths and plane connections |
-| `relay.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; measures the copper from each source to each load, and estimates its temperature rise and that of the vias in the path |
+| `relay.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; measures the copper from each source to each load of every net in a supply class, estimates its temperature rise and that of the vias in the path, and judges the current sources' tracks by resistance |
 | `controller.kicad_sch`, `sheets/`, `drawings/schematic.pdf`, `erc.rpt` | schematic, 0 electrical rule violations |
 | `controller.kicad_pcb`, `drc.rpt` | the routed board and KiCad's rule check report |
 | `drawings/placement.pdf`, `drawings/render_top.png`, `drawings/render_bottom.png` | placement drawing and renders |
@@ -153,53 +153,135 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 **Supply paths, measured** by `check_supply.py`: each net's copper (tracks, pads, vias, pours) is drawn
 on a 0.05 mm grid and the widest track that fits all the way from source to load is found. The last
 1.5 mm at a pin is not judged, or less where source and load are closer than 3 mm, so that the copper between two
-near pads is always judged (`TEC_LX1`: pads 2 mm apart, 0.60 mm between them). Required: 0.5 mm on the three cooler nets.
-A path with a current that is not joined on the outer layers at all fails.
+near pads is always judged (`TEC_LX1`: pads 2 mm apart, 0.50 mm between them). Required: 0.5 mm on the cooler nets,
+the two converters' switch nodes, the feed to the current sources' regulators and their rails; 0.8 mm on the 12 V input.
+A path with a current that is not joined at all fails. An inner pour of the net counts as a joint between the vias
+that touch it and is not itself measured.
 
-The script also holds a worst-case current for the cooler paths, the 12 V input, the feed to the two
-converters and the line card's feed,
+A reading is not rounded up: it can be one 0.05 mm step under the copper, never over. Up to 0.3.1 it was rounded up
+by one step: `TEC_LX1` read 0.60 mm and 8 K and is 0.50 mm and 11 K, `TEC_LX2` read 0.80 mm and is 0.60 mm, the
+6.5 V converter's switch node read 0.60 mm and is 0.50 mm. All still pass.
+
+**What must be judged comes from the design.** Every net the board's project file puts in a supply class, 15 on
+this board, needs a row in the script or a stated reason, or the check fails. It also fails on a class that names
+no net and on a project file that names no supply class. Up to 0.3.1 the rows were a list kept by hand: `VQB`, `VQC`
+and `VNEG` were never measured, and `VQA` was measured to the amplifiers' supply pins, not to the sense resistors
+that carry its current. The 11 current sources are in no class: the script finds them on the board by their sense
+nets and judges them as well. `check_supply.py controller --drop VNEG` must fail, and the workflow runs it.
+
+The script holds a worst-case current for every judged path
 and from it estimates two temperature rises (IPC-2221, outer layer): of the track at the measured width,
 and of every via the whole current must pass, judged on its barrel. It fails above 20 K. Assumed, because
 this board's fabrication files state neither: 35 µm copper and 18 µm hole plating. The currents are
-the driver's 1.5 A limit and estimates, not measurements. A path to one pin of several is judged at the
-whole current. Vias that share a current are not judged.
+the driver's 1.5 A limit, each rail's sources at full scale (0.42 A and 0.15 A) and estimates, not measurements.
+A path to one pin of several is judged at the whole current. Vias that share a current are not judged.
 
 | Net | From | To | Copper at least this wide all the way, mm | Worst-case current, A | Rise at that width, K | Vias that carry all of it |
 |---|---|---|---|---|---|---|
-| V5 | L1.2 | U33.9 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
-| V5 | L1.2 | U33.11 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
-| V5 | L1.2 | U33.18 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
-| V5 | L1.2 | U33.20 | 0.50 | 1.0 | 4 | 3 x 0.40 mm drill, 3 K |
-| V5 | L1.2 | U33.1 | 0.50 | 1.0 | 4 | 4 x 0.40 mm drill, 3 K |
-| TEC_LX1 | L3.1 | U33.19 | 0.60 | 1.5 | 8 | none |
-| TEC_LX1 | L3.1 | U33.21 | 0.60 | 1.5 | 8 | none |
-| TEC_LX1 | L3.1 | U33.23 | 0.60 | 1.5 | 8 | none |
-| TEC_LX2 | L4.1 | U33.6 | 0.80 | 1.5 | 5 | none |
-| TEC_LX2 | L4.1 | U33.8 | 0.80 | 1.5 | 5 | none |
-| TEC_LX2 | L4.1 | U33.10 | 0.80 | 1.5 | 5 | none |
-| TEC_CS | L3.2 | R168.1 | 0.50 | 1.5 | 11 | 2 x 0.40 mm drill, 7 K |
-| TEC+ | R168.2 | J6.1 | 0.80 | 1.5 | 5 | none |
-| TEC+ | R168.2 | J6.2 | 0.80 | 1.5 | 5 | none |
-| TEC- | L4.2 | J6.3 | 0.80 | 1.5 | 5 | 2 x 0.40 mm drill, 7 K |
-| TEC- | L4.2 | J6.4 | 0.80 | 1.5 | 5 | 2 x 0.40 mm drill, 7 K |
-| VIN_RAW | J1.1 | D1.2 | 0.80 | 2.2 | 12 | 1 x 0.40 mm drill, 17 K |
-| V5_SW | U1.2 | L1.1 | 0.50 | - | - | - |
-| V6_SW | U2.2 | L2.1 | 0.60 | - | - | - |
-| +12V | D1.1 | U1.3 | 0.80 | 1.5 | 5 | none |
-| +12V | D1.1 | U2.3 | 0.80 | 1.5 | 5 | none |
+| V5 | L1.2 | U33.9 | 0.50 | 1.00 | 4 | 3 x 0.40 mm drill, 3 K |
+| V5 | L1.2 | U33.11 | 0.50 | 1.00 | 4 | 3 x 0.40 mm drill, 3 K |
+| V5 | L1.2 | U33.18 | 0.50 | 1.00 | 4 | 3 x 0.40 mm drill, 3 K |
+| V5 | L1.2 | U33.20 | 0.50 | 1.00 | 4 | 3 x 0.40 mm drill, 3 K |
+| V5 | L1.2 | U33.1 | 0.50 | 1.00 | 4 | 4 x 0.40 mm drill, 3 K |
+| TEC_LX1 | L3.1 | U33.19 | 0.50 | 1.50 | 11 | none |
+| TEC_LX1 | L3.1 | U33.21 | 0.50 | 1.50 | 11 | none |
+| TEC_LX1 | L3.1 | U33.23 | 0.50 | 1.50 | 11 | none |
+| TEC_LX2 | L4.1 | U33.6 | 0.60 | 1.50 | 8 | none |
+| TEC_LX2 | L4.1 | U33.8 | 0.60 | 1.50 | 8 | none |
+| TEC_LX2 | L4.1 | U33.10 | 0.60 | 1.50 | 8 | none |
+| TEC_CS | L3.2 | R168.1 | 0.50 | 1.50 | 11 | 2 x 0.40 mm drill, 7 K |
+| TEC+ | R168.2 | J6.1 | 0.80 | 1.50 | 5 | none |
+| TEC+ | R168.2 | J6.2 | 0.80 | 1.50 | 5 | none |
+| TEC- | L4.2 | J6.3 | 0.80 | 1.50 | 5 | 2 x 0.40 mm drill, 7 K |
+| TEC- | L4.2 | J6.4 | 0.80 | 1.50 | 5 | 2 x 0.40 mm drill, 7 K |
+| VIN_RAW | J1.1 | D1.2 | 0.80 | 2.20 | 12 | 1 x 0.40 mm drill, 17 K |
+| V5_SW | U1.2 | L1.1 | 0.50 | 1.00 | 4 | none |
+| V6_SW | U2.2 | L2.1 | 0.50 | 1.50 | 11 | none |
+| +12V | D1.1 | U1.3 | 0.80 | 1.50 | 5 | none |
+| +12V | D1.1 | U2.3 | 0.80 | 1.50 | 5 | none |
 | +12V | D1.1 | U8.8 | 0.80 | - | - | - |
 | +12V | D1.1 | U31.4 | 0.80 | - | - | - |
 | +12V | D1.1 | U32.4 | 0.80 | - | - | - |
-| +12V | D1.1 | J15.1 | 0.80 | 0.6 | 1 | 2 x 0.40 mm drill, 1 K |
-| +12V | D1.1 | J15.2 | 0.80 | 0.6 | 1 | 2 x 0.40 mm drill, 1 K |
-| V6 | L2.2 | U3.1 | 0.50 | - | - | - |
-| V6 | L2.2 | U4.1 | 0.50 | - | - | - |
-| V6 | L2.2 | U5.1 | 0.50 | - | - | - |
-| VQA | U3.10 | U20.8 | 0.50 | - | - | - |
-| VQA | U3.10 | U21.8 | 0.50 | - | - | - |
-| VQA | U3.10 | U22.8 | 0.50 | - | - | - |
-| VQA | U3.10 | U23.8 | 0.50 | - | - | - |
-| VQA | U3.10 | U24.8 | 0.50 | - | - | - |
+| +12V | D1.1 | J15.1 | 0.80 | 0.60 | 1 | 2 x 0.40 mm drill, 1 K |
+| +12V | D1.1 | J15.2 | 0.80 | 0.60 | 1 | 2 x 0.40 mm drill, 1 K |
+| V6 | L2.2 | U3.1 | 0.50 | 1.00 | 4 | 2 x 0.40 mm drill, 3 K |
+| V6 | L2.2 | U4.1 | 0.50 | 1.00 | 4 | 2 x 0.40 mm drill, 3 K |
+| V6 | L2.2 | U5.1 | 0.50 | 1.00 | 4 | 2 x 0.40 mm drill, 3 K |
+| VNEG | U8.5 | U31.11 | 0.50 | 0.05 | 0 | 2 x 0.40 mm drill, 0 K |
+| VNEG | U8.5 | U32.11 | 0.50 | 0.05 | 0 | 2 x 0.40 mm drill, 0 K |
+| I_GAIN_S2 | R58.2 | Q2.2 | 0.15 | 0.15 | 0 | 4 x 0.25 mm drill, 0 K |
+| GAIN | Q2.3 | J7.4 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
+| I_SOA_S2 | R67.2 | Q4.2 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
+| SOA | Q4.3 | J7.2 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
+| I_DBRf_S2 | R76.2 | Q6.2 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
+| DBRf | Q6.3 | J7.3 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
+| I_DBRr_S2 | R85.2 | Q8.2 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
+| DBRr | Q8.3 | J7.6 | 0.15 | 0.05 | 0 | none |
+| I_PHASE_S2 | R94.2 | Q10.2 | 0.15 | 0.02 | 0 | 2 x 0.25 mm drill, 0 K |
+| PHASE | Q10.3 | J7.5 | 0.15 | 0.02 | 0 | 2 x 0.25 mm drill, 0 K |
+| I_GAINb_S2 | R103.2 | Q12.2 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
+| GAINb | Q12.3 | J9.4 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
+| I_SOAb_S2 | R112.2 | Q14.2 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
+| SOAb | Q14.3 | J9.2 | 0.15 | 0.15 | 0 | none |
+| I_DBRfb_S2 | R121.2 | Q16.2 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
+| DBRfb | Q16.3 | J9.3 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
+| I_DBRrb_S2 | R130.2 | Q18.2 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
+| DBRrb | Q18.3 | J9.6 | 0.15 | 0.05 | 0 | 1 x 0.25 mm drill, 0 K |
+| I_PHASEb_S2 | R139.2 | Q20.2 | 0.15 | 0.02 | 0 | none |
+| PHASEb | Q20.3 | J9.5 | 0.15 | 0.02 | 0 | 4 x 0.25 mm drill, 0 K |
+| I_RSOA_S2 | R148.2 | Q22.2 | 0.15 | 0.15 | 0 | none |
+| RSOA | Q22.3 | J8.4 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
+| VQA | U3.10 | R58.1 | 0.50 | 0.42 | 1 | none |
+| VQA | U3.10 | R67.1 | 0.50 | 0.42 | 1 | none |
+| VQA | U3.10 | R76.1 | 0.50 | 0.42 | 1 | none |
+| VQA | U3.10 | R85.1 | 0.50 | 0.42 | 1 | none |
+| VQA | U3.10 | R94.1 | 0.50 | 0.42 | 1 | none |
+| VQB | U4.10 | R103.1 | 0.50 | 0.42 | 1 | 4 x 0.40 mm drill, 0 K |
+| VQB | U4.10 | R112.1 | 0.50 | 0.42 | 1 | 4 x 0.40 mm drill, 0 K |
+| VQB | U4.10 | R121.1 | 0.50 | 0.42 | 1 | 4 x 0.40 mm drill, 0 K |
+| VQB | U4.10 | R130.1 | 0.50 | 0.42 | 1 | 4 x 0.40 mm drill, 0 K |
+| VQB | U4.10 | R139.1 | 0.50 | 0.42 | 1 | 6 x 0.40 mm drill, 0 K |
+| VQC | U5.10 | R148.1 | 0.50 | 0.15 | 0 | 2 x 0.40 mm drill, 0 K |
+
+**Current sources.** At up to 151 mA heat does not limit their 0.15 mm tracks (under 1 K). Two other things do:
+
+- Resistance. From the sense resistor through the transistor and the socket to the chip board's bond finger the
+  tracks come to 0.31 to 0.69 Ω, at most 90 mV at full scale (every track of the three nets counted in series,
+  which is more than the path; vias left out). The check fails above 1.0 Ω, and `spice_check.py` reaches full scale
+  with that 1.0 Ω in series.
+- Accuracy, **open**. The feedback is tapped 7 to 25 mm along the track that carries the load current, so that
+  copper adds to the sense resistor: up to 0.07 Ω on 8.25 Ω. The set current is low by 0.84 % on `RSOA`, 0.79 % on
+  `SOA` and 0.5 % on the two `GAIN` sources: inside the ±2 % of bring-up step B10, and eight times the resistor's
+  0.1 %. Copper also drifts with temperature, up to about 33 ppm/K beside the resistor's 25 ppm/K. The
+  remedy is a tap taken at the resistor's pad, which needs a new routing run. The check reports it and does not
+  judge it. Estimated along track centre lines.
+
+| Source | Full scale, mA | Sense resistor, ohm | Tracks from there to the chip, ohm (at most 1) | Drop in them at full scale, mV | Load-carrying track inside the sense loop, mm | It adds to the sense resistor, % |
+|---|---|---|---|---|---|---|
+| GAIN | 151 | 8.25 | 0.42 | 63 | 13.2 | 0.52 |
+| SOA | 151 | 8.25 | 0.60 | 90 | 19.9 | 0.79 |
+| DBRf | 50 | 24.9 | 0.51 | 25 | 17.5 | 0.23 |
+| DBRr | 50 | 24.9 | 0.40 | 20 | 24.8 | 0.33 |
+| PHASE | 20 | 61.9 | 0.39 | 8 | 6.8 | 0.04 |
+| GAINb | 151 | 8.25 | 0.40 | 60 | 12.5 | 0.49 |
+| SOAb | 151 | 8.25 | 0.31 | 46 | 7.9 | 0.31 |
+| DBRfb | 50 | 24.9 | 0.39 | 20 | 13.2 | 0.17 |
+| DBRrb | 50 | 24.9 | 0.44 | 22 | 21.4 | 0.28 |
+| PHASEb | 20 | 61.9 | 0.69 | 14 | 16.0 | 0.08 |
+| RSOA | 151 | 8.25 | 0.57 | 86 | 21.1 | 0.84 |
+
+**Line card and stand-in board.** The same script judges them (`check_supply.py linecard`, `check_supply.py standin`;
+in their builds and in the workflow): 9 and 8 nets in a supply class, by temperature rise at currents from
+`linecard/circuit.py` and `standin/limits.py`. Up to 0.3.1 neither board had such a check. Both pass. What it reads:
+
+- Line card, 3.3 V: an inner pour, not measured. The outer copper to it is 0.60 mm, 9 K at the rail's 1.6 A. The
+  converter's switch node is 0.60 mm under its 0.8 mm class: 9 K, and two vias in series at 13 K.
+- Line card, 2.5 V: narrows to 0.15 mm on the way to three of the driver's pins, under its 0.5 mm class: 1 K at
+  0.2 A.
+- Line card, the module's two supply pins: 0.50 mm, 7 K at the module's whole 1.2 A on either pin.
+- Stand-in, cooler: 0.50 mm, 11 K at the controller's 1.5 A limit, each lead through one via of 0.25 mm drill,
+  15 K.
+- The module's two damping branches are exempt: a capacitor in series, no steady current.
 
 - Width is not the whole story. The 5 V feed to the cooler driver is 0.5 mm wide over a long path (not
   measured on this board; it was 130 to 155 mm on earlier runs). At 130 mm of 35 µm copper that is about
@@ -207,8 +289,8 @@ whole current. Vias that share a current are not judged.
   the cooler at up to 3 V, from 5 V).
 - Each cooler supply pin reaches the bottom track through one via, 0.25 mm drill, about 0.2 A per pin.
   These vias lie in the last 1.5 mm at a pin, so the check does not judge them.
-- The warmest stretch is `TEC_CS`: 11 K at 1.5 A by the estimate. With a 10 K limit the check fails on
-  it; widening it to 0.8 mm needs a new routing run. The cooler's working points in the thermal
+- The warmest stretches are `TEC_CS`, `TEC_LX1` and the 6.5 V converter's switch node: 11 K at 1.5 A by the estimate.
+  With a 10 K limit the check fails on them; widening them to 0.8 mm needs a new routing run. The cooler's working points in the thermal
   simulation are between 0.21 A and 0.98 A.
 - The cooler's 1.5 A passes single vias in series, not pairs: two on `TEC_CS` and two on `TEC-`, 7 K each
   by the estimate. One open via opens the path.

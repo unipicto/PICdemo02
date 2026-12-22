@@ -90,6 +90,7 @@ if [ "${1:-}" = linecard ]; then
     "$KICAD/python" linecard/make_board.py route | tail -2
   fi
   lc pcb drc --severity-all --all-track-errors --schematic-parity --exit-code-violations -o drc.rpt linecard.kicad_pcb
+  "$KICAD/python" controller/check_supply.py linecard | tail -1   # its supply paths: every net in a supply class, by temperature rise
   lc pcb export gerbers -o fab/ --use-drill-file-origin -l "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,B.Paste,F.SilkS,B.SilkS,Edge.Cuts" linecard.kicad_pcb
   lc pcb export drill -o fab/ --format excellon --excellon-separate-th --drill-origin plot --generate-map --map-format pdf linecard.kicad_pcb
   lc pcb export pos -o fab/linecard-pos.csv --format csv --units mm --use-drill-file-origin linecard.kicad_pcb
@@ -108,6 +109,7 @@ if [ "${1:-}" = standin ]; then
     "$KICAD/python" standin/make_board.py route | tail -2
   fi
   sb pcb drc --severity-all --all-track-errors --exit-code-violations -o drc.rpt standin.kicad_pcb
+  "$KICAD/python" controller/check_supply.py standin | tail -1    # its supply paths: every net in a supply class, by temperature rise
   sb pcb export gerbers -o fab/ --use-drill-file-origin -l "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,F.SilkS,B.SilkS,Edge.Cuts" standin.kicad_pcb
   sb pcb export drill -o fab/ --format excellon --excellon-separate-th --drill-origin plot --generate-map --map-format pdf standin.kicad_pcb
   sb pcb export pos -o fab/standin-pos.csv --format csv --units mm --use-drill-file-origin standin.kicad_pcb

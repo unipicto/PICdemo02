@@ -46,9 +46,13 @@ jobs:
       - run: kicad-cli pcb drc --severity-all --schematic-parity --exit-code-violations -o /tmp/drc_c.rpt controller/controller.kicad_pcb
       - run: kicad-cli pcb drc --severity-all --exit-code-violations -o /tmp/drc_s.rpt standin/standin.kicad_pcb
       - run: kicad-cli pcb drc --severity-all --schematic-parity --exit-code-violations -o /tmp/drc_l.rpt linecard/linecard.kicad_pcb
-      # the controller's high-current paths: copper width, temperature rise and vias (the script needs numpy beside KiCad's Python)
+      # each board's high-current paths: every net its project file puts in a supply class, by copper width, temperature
+      # rise and vias; the controller's current sources by track resistance too (the script needs numpy beside KiCad's Python)
       - run: python3 -c "import numpy" || (apt-get update -qq && apt-get install -y -qq python3-numpy)
       - run: python3 controller/check_supply.py
+      - run: if python3 controller/check_supply.py controller --drop VNEG; then echo "a supply net without a row passed"; exit 1; fi
+      - run: python3 controller/check_supply.py linecard
+      - run: python3 controller/check_supply.py standin
       # the controller's sockets and screw holes over the chip board's headers
       - run: python3 controller/fit_check.py
         env: {KICAD10_FOOTPRINT_DIR: /usr/share/kicad/footprints}   # circuit.py loads the socket footprints; its default is a Windows path

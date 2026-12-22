@@ -8,6 +8,7 @@ Generic models (see the script): this checks the circuit's structure and margins
 | GAIN | 50 % of full scale | 75.61 mA | 75.61 mA | +0.00 % | pass |
 | GAIN | 100 % of full scale | 151.21 mA | 151.21 mA | +0.00 % | pass |
 | GAIN | converter at 5 V (fault) | 201.6 mA | at most 202.5 mA (135 %) | 134 % of full scale | pass |
+| GAIN | 100 % of full scale through 1 ohm of track | 151.21 mA | 151.21 mA | +0.00 % | pass |
 | GAIN | step 0 to 80 % | overshoot 0.0 % | settles to 1 % in 462 us |  | pass |
 | GAIN | step 80 to 88 % | overshoot 0.0 % | settles to 1 % in 222 us |  | pass |
 | GAIN | rail switched on, set at 0 | peak 1.54 mA | no pulse: under 2 % of full scale |  | pass |
@@ -15,6 +16,7 @@ Generic models (see the script): this checks the circuit's structure and margins
 | PHASE | 50 % of full scale | 10.08 mA | 10.08 mA | +0.00 % | pass |
 | PHASE | 100 % of full scale | 20.15 mA | 20.15 mA | +0.00 % | pass |
 | PHASE | converter at 5 V (fault) | 26.9 mA | at most 27.0 mA (135 %) | 134 % of full scale | pass |
+| PHASE | 100 % of full scale through 1 ohm of track | 20.15 mA | 20.15 mA | +0.00 % | pass |
 | PHASE | step 0 to 80 % | overshoot 0.0 % | settles to 1 % in 462 us |  | pass |
 | PHASE | step 80 to 88 % | overshoot 0.0 % | settles to 1 % in 222 us |  | pass |
 | PHASE | rail switched on, set at 0 | peak 0.20 mA | no pulse: under 2 % of full scale |  | pass |

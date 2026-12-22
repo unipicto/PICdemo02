@@ -6,6 +6,39 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+The supply check no longer works from a list kept by hand. A reader's question after 0.3.1, whether the thin supply
+tracks had become a rule that runs every time, led to a look at what the rule covers. No board's copper changed.
+`results/spice.txt` gains two rows; no figure in it changed.
+
+### Added
+
+- `controller/check_supply.py` takes what it must judge from the design: every net the board's project file puts in a
+  supply class needs a row or a stated reason. It fails on a net without a row, on a class that names no net and on a
+  project file that names no supply class. `check_supply.py controller --drop VNEG` must fail; the workflow runs it.
+- The controller's 11 current sources, which are in no class, are found on the board by their sense nets and judged:
+  heat, and the resistance of the tracks from the sense resistor to the chip board's bond finger, 0.31 to 0.69 ohm
+  against an allowance of 1.0 ohm. `controller/spice_check.py` reaches full scale with that 1.0 ohm in series.
+- The same check for the line card and the stand-in board (`check_supply.py linecard`, `check_supply.py standin`), in
+  their builds and in the workflow. Neither had one. Both pass; `docs/controller.md` lists what it reads, among it a
+  2.5 V rail that narrows to 0.15 mm under its 0.5 mm class (1 K at 0.2 A).
+- An inner pour of a net counts as a joint between the vias that touch it: the line card's 3.3 V rail is one.
+
+### Fixed
+
+- `check_supply.py` rounded its readings up by one 0.05 mm step. `TEC_LX1` read 0.60 mm and 8 K and is 0.50 mm and
+  11 K; `TEC_LX2` read 0.80 mm and is 0.60 mm; the 6.5 V converter's switch node read 0.60 mm and is 0.50 mm. All
+  still pass. A reading can now be one step under the copper, never over.
+- Three supply nets of the controller were never measured (`VQB`, `VQC`, `VNEG`), and the current sources' rail was
+  measured to the amplifiers' supply pins, not to the sense resistors that carry its current. Each rail is now judged
+  at the sum of its sources' full scale, and the two converters' switch nodes and the feed to the regulators at
+  their currents. All pass on the committed board.
+
+### Open
+
+- The current sources' feedback is tapped 7 to 25 mm along the track that carries the load current, so that copper
+  adds to the sense resistor: the set current is up to 0.84 % low on the 150 mA sources, inside the 2 % of bring-up
+  step B10 and eight times the resistor's 0.1 %. Reported by the check, not judged; the remedy needs a new routing run.
+
 ## [0.3.1] - 2026-12-21
 
 The supply check gains currents and temperature rise; a review of the whole repository then brought the fixes

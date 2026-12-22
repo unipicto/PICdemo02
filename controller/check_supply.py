@@ -1,23 +1,46 @@
-"""Measure the copper of the high-current paths: for each source and load, the widest track that fits all the way,
-the temperature rise that width gives at the path's worst-case current, and the vias the whole current must pass.
+"""Measure the copper of one board's high-current paths: for each source and load, the widest track that fits all
+the way, the temperature rise that width gives at the path's worst-case current, and the vias the whole current must pass.
+
+    check_supply.py [controller | linecard | standin]        (default: controller)
+    check_supply.py controller --drop VNEG                   (self-check: without that net's rows it must fail)
+
+What must be judged comes from the design, not from this file's memory. Every net the board's project file puts in a
+class other than SIGNAL needs a row in the board's table or a reason in its `exempt`; a class pattern that matches no
+net, and a project file with no such class at all, fail. The controller's current sources are in no class: they are
+found on the board by their sense nets (I_<name>_S2) and judged too, each rail at the sum of its sources.
 
 The net's copper on both outer layers (tracks, pads, vias, filled pours) is drawn on a 0.05 mm grid. For a width w the
 drawing is shrunk by w/2; if source and load are still joined, copper at least w wide runs between them. Within
 REACH of a source or load pad the width is not judged (a pin narrower than the track needs a neck there; less than
 REACH where source and load are close, so that the two zones never meet and hide the copper between them), and a via
-joins the layers wherever shrunk copper lies within REACH_VIA of it.
+joins the layers wherever shrunk copper lies within REACH_VIA of it. A reading is not rounded up: on this grid it
+can be one step under the copper, never over. An inner pour of the net is taken as a perfect joint
+between the vias and holes that touch it: the pour itself is not measured, the outer copper up to it and its vias are.
 
 Rise: IPC-2221 for outer layers, I = 0.048 x dT^0.44 x A^0.725 (A in square mil), on the measured width x COPPER.
+A track on an inner layer fails: the formula for inner layers is another one.
 A via is judged by the same formula on its barrel, pi x drill x PLATING: an estimate, the formula is made for tracks.
-COPPER and PLATING are assumed; this board's fabrication files do not state them. A via carries the whole current
+COPPER and PLATING are assumed; the boards' fabrication files do not state them. A via carries the whole current
 when source and load are no longer joined without it; vias that share a current are not judged.
 
-Prints a table; exits 1 if a path is below its width, or if its track or one of those vias warms by more than RISE.
+Current sources: at up to 150 mA heat is not what limits their tracks. From the sense resistor through the transistor
+and the socket to the chip board's bond finger, every track of the three nets is counted in series (more than the
+path itself; vias left out) and must stay under TRACK_OHM, the resistance controller/spice_check.py puts in series
+with its load. The second table also gives the track that carries the load current between the sense resistor's pad
+and the point where the feedback tap leaves it: that copper adds to the sense resistor. It is reported, not judged.
+
+Prints the tables; exits 1 if a supply-class net has no row, if a path is below its width, if its track or one of
+those vias warms by more than RISE, or if a source's tracks come to more than TRACK_OHM.
 """
 import collections
+import fnmatch
 import functools
+import glob
+import heapq
+import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -26,29 +49,141 @@ import pcbnew
 G, REACH, REACH_VIA = 0.05, 1.5, 0.6
 COPPER, PLATING, RISE = 35, 18, 20                        # outer copper and hole plating in um (assumed), allowed rise in K
 WIDTHS = (0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8)
-PATHS = [   # net, source pad, load pads, required width (None: report only), worst-case current in A (None: not judged)
-    # A path to one pin of several is judged at the whole current: the stretch they share carries it.
-    ("V5", "L1.2", ("U33.9", "U33.11", "U33.18", "U33.20", "U33.1"), 0.5, 1.0),   # cooler driver feed: 1.5 A at up to 3 V, from 5 V
-    ("TEC_LX1", "L3.1", ("U33.19", "U33.21", "U33.23"), 0.5, 1.5),               # the cooler driver's limit (circuit.py)
-    ("TEC_LX2", "L4.1", ("U33.6", "U33.8", "U33.10"), 0.5, 1.5),
-    ("TEC_CS", "L3.2", ("R168.1",), 0.5, 1.5),
-    ("TEC+", "R168.2", ("J6.1", "J6.2"), 0.5, 1.5),
-    ("TEC-", "L4.2", ("J6.3", "J6.4"), 0.5, 1.5),
-    # 12 V input, estimated: 5 V rail 1.0 A and 6.5 V rail 1.5 A (current sources at full scale 0.99 A, the rest about
-    # 0.5 A) through 90 % converters, 16.5 W; line card 0.6 A, 7.2 W; at 10.8 V in. Not the 3 A the supply may deliver.
-    ("VIN_RAW", "J1.1", ("D1.2",), 0.8, 2.2),
-    ("V5_SW", "U1.2", ("L1.1",), 0.5, None),
-    ("V6_SW", "U2.2", ("L2.1",), 0.5, None),
-    ("+12V", "D1.1", ("U1.3", "U2.3"), None, 1.5),        # the two converters: 16.5 W at 10.8 V
-    ("+12V", "D1.1", ("U8.8", "U31.4", "U32.4"), None, None),
-    ("+12V", "D1.1", ("J15.1", "J15.2"), 0.5, 0.6),       # the line card: about 0.6 A
-    ("V6", "L2.2", ("U3.1", "U4.1", "U5.1"), None, None),
-    ("VQA", "U3.10", ("U20.8", "U21.8", "U22.8", "U23.8", "U24.8"), None, None),
-]
+SIGNAL = ("Default", "Fast")                              # classes that are not supplies: ordinary tracks, the 10 Gb/s lines
+RHO = 0.0172                                              # copper, 1.72e-8 ohm m: ohm = RHO x mm / (mm x um)
+DAC_FULL_SCALE, MIRROR = 2.5, 4.99 / 10.0                 # as in circuit.py: full scale = 2.5 V x 0.499 / sense resistor
+TRACK_OHM = 1.0                                           # allowed between a sense resistor and the chip; spice_check.py tests with it
+RAILS = {"VQA": "U3.10", "VQB": "U4.10", "VQC": "U5.10"}  # the current sources' rails: output pin of each regulator
+# Per board: file; rows of net, source pad, load pads, required width (None: report only), worst-case current in A
+# (None: not judged); nets in a supply class that need no row, each with its reason.
+# A path to one pin of several is judged at the whole current: the stretch they share carries it.
+BOARDS = {
+    "controller": ("controller.kicad_pcb", [
+        ("V5", "L1.2", ("U33.9", "U33.11", "U33.18", "U33.20", "U33.1"), 0.5, 1.0),   # cooler driver feed: 1.5 A at up to 3 V, from 5 V
+        ("TEC_LX1", "L3.1", ("U33.19", "U33.21", "U33.23"), 0.5, 1.5),               # the cooler driver's limit (circuit.py)
+        ("TEC_LX2", "L4.1", ("U33.6", "U33.8", "U33.10"), 0.5, 1.5),
+        ("TEC_CS", "L3.2", ("R168.1",), 0.5, 1.5),
+        ("TEC+", "R168.2", ("J6.1", "J6.2"), 0.5, 1.5),
+        ("TEC-", "L4.2", ("J6.3", "J6.4"), 0.5, 1.5),
+        # 12 V input, estimated: 5 V rail 1.0 A and 6.5 V rail 1.5 A (current sources at full scale 0.99 A, the rest about
+        # 0.5 A) through 90 % converters, 16.5 W; line card 0.6 A, 7.2 W; at 10.8 V in. Not the 3 A the supply may deliver.
+        ("VIN_RAW", "J1.1", ("D1.2",), 0.8, 2.2),
+        ("V5_SW", "U1.2", ("L1.1",), 0.5, 1.0),               # the 5 V rail's current, through its coil
+        ("V6_SW", "U2.2", ("L2.1",), 0.5, 1.5),               # the 6.5 V rail's
+        ("+12V", "D1.1", ("U1.3", "U2.3"), None, 1.5),        # the two converters: 16.5 W at 10.8 V
+        ("+12V", "D1.1", ("U8.8", "U31.4", "U32.4"), None, None),   # amplifiers and the negative rail's converter: tens of mA
+        ("+12V", "D1.1", ("J15.1", "J15.2"), 0.5, 0.6),       # the line card: about 0.6 A
+        ("V6", "L2.2", ("U3.1", "U4.1", "U5.1"), 0.5, 1.0),   # the regulators of the current sources: 0.99 A at full scale
+        ("VNEG", "U8.5", ("U31.11", "U32.11"), None, 0.05),   # two amplifier parts and the photodiode bias: tens of mA
+    ], {}),
+    "linecard": ("../linecard/linecard.kicad_pcb", [      # linecard/circuit.py LOAD_3V3: module 1.2, retimer 0.17, driver 0.193, the rest 0.02 A
+        ("+12V", "J1.1", ("U1.3",), 0.5, 0.6),            # 1.6 A at 3.3 V through the converter, from 10.8 V
+        ("V3_SW", "U1.2", ("L1.1",), None, 1.6),          # 0.6 mm between the two pads, under its 0.8 mm class: judged on its rise
+        ("+3V3", "L1.2", ("L2.1", "L3.1"), 0.5, 1.6),     # to the module's two filters; judged at all of the rail
+        ("+3V3", "L1.2", ("U2.1", "U2.2"), None, 0.2),    # the 2.5 V regulator
+        ("+3V3", "L1.2", ("U4.15",), None, 0.17),         # the retimer
+        ("VCC_T", "L2.2", ("J2.16",), 0.5, 1.2),          # the module's whole 1.2 A on either pin: its split is not stated
+        ("VCC_R", "L3.2", ("J2.15",), 0.5, 1.2),
+        ("+2V5", "U2.10", ("U5.11", "U5.14", "U5.15", "U5.27", "U5.30", "L4.2"), None, 0.2),
+        ("DRV_FEED", "L4.1", ("FB1.2",), None, 0.2),      # the driver's output stage
+    ], {"VCC_T_D": "damping branch: a capacitor in series, no steady current",
+        "VCC_R_D": "damping branch: a capacitor in series, no steady current"}),
+    "standin": ("../standin/standin.kicad_pcb", [         # the controller's limits and standin/limits.py
+        ("TEC+", "J13.1", ("U1.2",), 0.5, 1.5),           # the controller's cooler driver limit; the stand-in's divider sets less
+        ("TEC-", "J13.3", ("U1.1",), 0.5, 1.5),
+        ("GAIN", "J4.6", ("R1.1",), None, 0.15),          # the GAIN source at full scale
+        ("LD_A", "R1.2", ("U1.7",), None, 0.15),
+        ("VEE", "J12.1", ("FB2.1", "Q1.3"), None, 0.25),  # VEE_MAX_MA
+        ("VEE_RX", "FB2.2", ("U2.2", "U2.5"), None, 0.05),    # RX_CURRENT, 44 mA
+        ("EA_BIAS", "Q1.2", ("L1.1",), None, 0.04),       # EA_CURRENT_MAX
+        ("EA_FEED", "L1.2", ("FB1.2",), None, 0.04),
+    ], {}),
+}
+HERE = os.path.dirname(os.path.abspath(__file__))
+WHICH = sys.argv[1] if len(sys.argv) > 1 else "controller"
+FILE, PATHS, EXEMPT = BOARDS[WHICH]
+if "--drop" in sys.argv:
+    PATHS[:] = [row for row in PATHS if row[0] != sys.argv[sys.argv.index("--drop") + 1]]
 mm = pcbnew.ToMM
-board = pcbnew.LoadBoard(os.path.join(os.path.dirname(os.path.abspath(__file__)), "controller.kicad_pcb"))
+board = pcbnew.LoadBoard(os.path.join(HERE, FILE))
 LAYERS = (pcbnew.F_Cu, pcbnew.B_Cu)
 pad_of = {"%s.%s" % (p.GetParentFootprint().GetReference(), p.GetNumber()): p for p in board.GetPads()}
+leaf = lambda net: net.split("/")[-1]                     # a net's name without its sheet
+far = lambda k: k[:-1] + "12"[k[-1] == "1"]               # the other pad of a two-pad part
+Source = collections.namedtuple("Source", "name amps ohm net sense fet tap drain socket rail")
+
+
+def classed():
+    """The nets the project file puts in a supply class: name -> class. Fails where that file names none."""
+    with open(os.path.join(HERE, FILE[:-3] + "pro")) as f:
+        patterns = [p for p in json.load(f)["net_settings"].get("netclass_patterns", []) if p["netclass"] not in SIGNAL]
+    nets, out = {p.GetNetname() for p in board.GetPads()}, {}
+    for p in patterns:
+        hit = [n for n in nets if fnmatch.fnmatchcase(n, p["pattern"])]
+        if not hit:
+            sys.exit("%s: class %s is given to %s, which is no net of this board" % (WHICH, p["netclass"], p["pattern"]))
+        out.update({leaf(n): p["netclass"] for n in hit})
+    if not out:
+        sys.exit("%s: its project file puts no net in a supply class, so nothing says which paths to judge" % WHICH)
+    return out
+
+
+def sources():
+    """The current sources as the board has them, found by their sense nets I_<name>_S2. Pads: the sense resistor's
+    and the transistor's on that net, the feedback tap, the transistor's drain and the socket on the output net."""
+    out = []
+    for net in sorted({p.GetNetname() for p in board.GetPads()}):
+        m = re.fullmatch(r"I_(\w+)_S2", leaf(net))
+        if not m:
+            continue
+        on = [k for k, p in pad_of.items() if p.GetNetname() == net]
+        sense = next(k for k in on if k[0] == "R" and leaf(pad_of[far(k)].GetNetname()) in RAILS)
+        ohm = float(re.match(r"[\d.]+", pad_of[sense].GetParentFootprint().GetValue()).group())
+        fet = next(k for k in on if k[0] == "Q")
+        load = [k for k, p in pad_of.items() if leaf(p.GetNetname()) == m.group(1)]
+        out.append(Source(m.group(1), DAC_FULL_SCALE * MIRROR / ohm, ohm, net, sense, fet, next(k for k in on if k[0] == "R" and k != sense),
+                          next(k for k in load if k.split(".")[0] == fet.split(".")[0]), next(k for k in load if k[0] == "J"),
+                          leaf(pad_of[far(sense)].GetNetname())))
+    return out
+
+
+def inside_loop(s):
+    """Track that carries the load current between the sense resistor's pad and the point where the feedback tap
+    leaves it: (mm, ohm), along track centre lines. None where the tracks do not meet end to end."""
+    edges = collections.defaultdict(list)
+    spot = lambda v: (round(mm(v.x), 3), round(mm(v.y), 3))
+    for t in board.GetTracks():
+        if t.GetNetname() == s.net and t.Type() == pcbnew.PCB_TRACE_T:
+            a, b, hop = spot(t.GetStart()), spot(t.GetEnd()), (mm(t.GetLength()), RHO * mm(t.GetLength()) / (mm(t.GetWidth()) * COPPER))
+            edges[a].append((b, hop)); edges[b].append((a, hop))
+    for k in (s.sense, s.fet, s.tap):                     # a pad joins every track end that lies on it
+        box = pad_of[k].GetBoundingBox()
+        for n in [n for n in edges if not isinstance(n, str) and box.Contains(pcbnew.VECTOR2I(pcbnew.FromMM(n[0]), pcbnew.FromMM(n[1])))]:
+            edges[k].append((n, (0.0, 0.0))); edges[n].append((k, (0.0, 0.0)))
+
+    def route(goal):                                      # shortest way from the sense resistor's pad: [(node, hop to it)]
+        best, back, heap, n = {s.sense: 0.0}, {}, [(0.0, 0, s.sense)], 0
+        while heap:
+            d, _, u = heapq.heappop(heap)
+            if u == goal:
+                way = []
+                while u != s.sense:
+                    way.append((u, back[u][1])); u = back[u][0]
+                return way[::-1]
+            for v, hop in edges[u] if d <= best[u] else ():
+                if d + hop[0] < best.get(v, 1e9):
+                    best[v], back[v], n = d + hop[0], (u, hop), n + 1
+                    heapq.heappush(heap, (d + hop[0], n, v))
+
+    current, sensed = route(s.fet), route(s.tap)
+    if current is None or sensed is None:
+        return None
+    shared = []
+    for a, b in zip(current, sensed):                     # only the common start counts
+        if a[0] != b[0]:
+            break
+        shared.append(a[1])
+    return sum(h[0] for h in shared), sum(h[1] for h in shared)
 
 
 def rise(amps, area):
@@ -77,11 +212,13 @@ def shrink(a, r):
 
 @functools.lru_cache(None)
 def draw(short):
-    """The net's copper per outer layer on the grid, and where the layers are joined: (x, y, drill; None at a pad's hole)."""
+    """The net's copper per outer layer on the grid, where the layers are joined: (x, y, drill; None at a pad's hole),
+    and which of those joints touch an inner pour of the net."""
     net = next(n for n in {p.GetNetname() for p in board.GetPads()} if n.split("/")[-1] == short)
     tracks = [t for t in board.GetTracks() if t.GetNetname() == net]
     pads = [p for p in board.GetPads() if p.GetNetname() == net]
     zones = [z for z in board.Zones() if z.GetNetname() == net and not z.GetIsRuleArea()]
+    assert all(t.Type() == pcbnew.PCB_VIA_T or t.GetLayer() in LAYERS for t in tracks), short + ": a track on an inner layer, where the rise formula here does not hold"
     box = pads[0].GetBoundingBox()
     for o in tracks + pads + zones:
         box.Merge(o.GetBoundingBox())
@@ -123,17 +260,21 @@ def draw(short):
                 for j in range(max(j0, 0), min(j1, w - 1) + 1):
                     if not cu[l][i, j] and poly.Contains(pcbnew.VECTOR2I(pcbnew.FromMM(x0 + j * G), pcbnew.FromMM(y0 + i * G))):
                         cu[l][i, j] = True
-    return cu, links, ij, h, w
+    inner = [z.GetFilledPolysList(l) for z in zones for l in (pcbnew.In1_Cu, pcbnew.In2_Cu) if z.IsOnLayer(l)]
+    assert all(q.OutlineCount() == 1 for q in inner), short + ": an inner pour in more than one piece, which is not handled here"
+    bus = {v for v in links if any(q.Collide(pcbnew.VECTOR2I(pcbnew.FromMM(v[0]), pcbnew.FromMM(v[1])), pcbnew.FromMM(0.3)) for q in inner)}
+    return cu, links, ij, h, w, bus
 
 
 @functools.lru_cache(None)
 def shrunk(short, width):
-    return {l: shrink(draw(short)[0][l], width / 2 - G / 2) for l in LAYERS}       # half a cell of grace for the drawing
+    cu = draw(short)[0]                                   # a layer without this net stays empty
+    return {l: shrink(cu[l], width / 2) if cu[l].any() else cu[l] for l in LAYERS}
 
 
 def joined(short, source, loads, width, without=None):
     """The loads that copper at least this wide joins to the source. `without`: one via to leave out."""
-    cu, links, ij, h, w = draw(short)
+    cu, links, ij, h, w, bus = draw(short)
     ok, links = shrunk(short, width), [v for v in links if v != without]
 
     def near(pad, reach):
@@ -152,7 +293,16 @@ def joined(short, source, loads, width, without=None):
     for s in stack:
         seen[s[0]][s[1], s[2]] = True
     k = int(REACH_VIA / G)
-    hops = {}                                             # cell near a via -> cells near it on the other layer
+    hops, poured = {}, False                              # joints taken; whether the inner pour was reached
+
+    def land(x, y, layers):                               # go on in the shrunk copper near a joint
+        vi, vj = ij(x, y)
+        for o in layers:
+            for a, b in zip(*np.nonzero(ok[o][vi - k:vi + k + 1, vj - k:vj + k + 1])):
+                a, b = a + vi - k, b + vj - k
+                if not seen[o][a, b]:
+                    seen[o][a, b] = True; stack.append((o, a, b))
+
     while stack:
         l, i, j = stack.pop()
         for di in (-1, 0, 1):
@@ -160,15 +310,15 @@ def joined(short, source, loads, width, without=None):
                 a, b = i + di, j + dj
                 if 0 <= a < h and 0 <= b < w and ok[l][a, b] and not seen[l][a, b]:
                     seen[l][a, b] = True; stack.append((l, a, b))
-        for x, y, _ in links:
+        for x, y, drill in links:
             vi, vj = ij(x, y)
             if abs(vi - i) <= k and abs(vj - j) <= k and (x, y, l) not in hops:
                 hops[(x, y, l)] = True
-                o = LAYERS[1 - LAYERS.index(l)]
-                for a, b in zip(*np.nonzero(ok[o][vi - k:vi + k + 1, vj - k:vj + k + 1])):
-                    a, b = a + vi - k, b + vj - k
-                    if not seen[o][a, b]:
-                        seen[o][a, b] = True; stack.append((o, a, b))
+                land(x, y, [o for o in LAYERS if o != l])
+                if (x, y, drill) in bus and not poured:   # the pour joins it to every other joint that touches the pour
+                    poured = True
+                    for v in [v for v in links if v in bus]:
+                        land(v[0], v[1], LAYERS)
     out = []
     for name in loads:
         ls, i0, j0, i1, j1 = near(pad_of[name], reach)
@@ -177,12 +327,28 @@ def joined(short, source, loads, width, without=None):
     return out
 
 
+need_row = classed()
+SOURCES = sources()
+assert SOURCES or WHICH != "controller", "no current source found on the controller: their sense nets are named I_<name>_S2"
+for s in SOURCES:                                         # sense resistor to transistor, transistor to socket
+    PATHS += [(leaf(s.net), s.sense, (s.fet,), None, s.amps), (s.name, s.drain, (s.socket,), None, s.amps)]
+for rail in sorted({s.rail for s in SOURCES}):            # each rail to its sense resistors, at all its sources' full scale
+    PATHS.append((rail, RAILS[rail], tuple(far(s.sense) for s in SOURCES if s.rail == rail), 0.5, sum(s.amps for s in SOURCES if s.rail == rail)))
+missing, stale = sorted(set(need_row) - {row[0] for row in PATHS} - set(EXEMPT)), sorted(set(EXEMPT) - set(need_row))
+if missing:
+    sys.exit("%s: in a supply class and not judged: %s. Give each a row in BOARDS, or a reason in its exempt" % (WHICH, ", ".join("%s (%s)" % (n, need_row[n]) for n in missing)))
+if stale:
+    sys.exit("%s: exempt and in no supply class: %s" % (WHICH, ", ".join(stale)))
+
 bad = []
 print("| Net | From | To | Copper at least this wide all the way, mm | Worst-case current, A | Rise at that width, K | Vias that carry all of it |\n|---|---|---|---|---|---|---|")
 for short, source, loads, need, amps in PATHS:
     width = {name: 0.0 for name in loads}
     for step in WIDTHS:
-        width.update({name: step for name in joined(short, source, loads, step)})
+        hit = joined(short, source, loads, step)
+        if not hit:
+            break                                         # wider copper cannot join what narrower copper does not
+        width.update({name: step for name in hit})
     must = {name: collections.Counter() for name in loads}
     for via in [v for v in draw(short)[1] if amps and v[2]]:
         left = joined(short, source, loads, WIDTHS[0], via)
@@ -193,16 +359,31 @@ for short, source, loads, need, amps in PATHS:
         wide = width[name]
         warm = rise(amps, wide * COPPER / 1000) if amps and wide else None
         hot = [(n, drill, rise(amps, math.pi * drill * PLATING / 1000)) for drill, n in sorted(must[name].items())]
-        print("| %s | %s | %s | %s | %s | %s | %s |" % (short, source, name, "%.2f" % wide if wide else "below 0.15 or not joined on the outer layers",
-              "%.1f" % amps if amps else "-", "-" if warm is None else "%.0f" % warm,
+        print("| %s | %s | %s | %s | %s | %s | %s |" % (short, source, name, "%.2f" % wide if wide else "below 0.15 or not joined",
+              "%.2f" % amps if amps else "-", "-" if warm is None else "%.0f" % warm,
               "-" if not amps else ", ".join("%d x %.2f mm drill, %.0f K" % v for v in hot) or "none"))
         if need and wide < need:
             bad.append("%s to %s: %.2f mm, needs %.1f" % (source, name, wide, need))
         elif amps and not wide:
-            bad.append("%s to %s: carries %.1f A and is not joined on the outer layers" % (source, name, amps))
+            bad.append("%s to %s: carries %.2f A and is not joined" % (source, name, amps))
         if warm is not None and warm > RISE:
-            bad.append("%s to %s: %.0f K at %.1f A in %.2f mm" % (source, name, warm, amps, wide))
-        bad += ["%s to %s: via with %.2f mm drill, %.0f K at %.1f A" % (source, name, drill, k, amps) for _, drill, k in hot if k > RISE]
+            bad.append("%s to %s: %.0f K at %.2f A in %.2f mm" % (source, name, warm, amps, wide))
+        bad += ["%s to %s: via with %.2f mm drill, %.0f K at %.2f A" % (source, name, drill, k, amps) for _, drill, k in hot if k > RISE]
+
+if SOURCES:
+    with open(os.path.join(HERE, "spice_check.py")) as f:
+        assert float(re.search(r"^TRACK_OHM = ([\d.]+)", f.read(), re.M).group(1)) == TRACK_OHM, "spice_check.py tests the sources with another track resistance"
+    chip = pcbnew.LoadBoard(glob.glob(os.path.join(HERE, "..", "pcb", "picdemo*.kicad_pcb"))[0])
+    ohms = lambda b, net: sum(RHO * mm(t.GetLength()) / (mm(t.GetWidth()) * COPPER) for t in b.GetTracks() if t.Type() == pcbnew.PCB_TRACE_T and leaf(t.GetNetname()) == net)
+    print("\n| Source | Full scale, mA | Sense resistor, ohm | Tracks from there to the chip, ohm (at most %g) | Drop in them at full scale, mV | Load-carrying track inside the sense loop, mm | It adds to the sense resistor, %% |\n|---|---|---|---|---|---|---|" % TRACK_OHM)
+    for s in SOURCES:
+        parts = ohms(board, leaf(s.net)), ohms(board, s.name), ohms(chip, s.name)
+        assert all(parts), "%s: a stretch of its path has no track" % s.name
+        loop = inside_loop(s)
+        print("| %s | %.0f | %g | %.2f | %.0f | %s | %s |" % (s.name, s.amps * 1000, s.ohm, sum(parts), sum(parts) * s.amps * 1000,
+              "not traced" if loop is None else "%.1f" % loop[0], "-" if loop is None else "%.2f" % (100 * loop[1] / s.ohm)))
+        if sum(parts) > TRACK_OHM:
+            bad.append("%s: %.2f ohm of track between its sense resistor and the chip, at most %g" % (s.name, sum(parts), TRACK_OHM))
 if bad:
-    sys.exit("supply paths too thin or too warm (limit %d K): " % RISE + "; ".join(bad))
-print("OK supply paths")
+    sys.exit("%s: supply paths too thin, too warm (limit %d K) or too long: " % (WHICH, RISE) + "; ".join(bad))
+print("OK supply paths: %s, %d nets in a supply class, %d current sources" % (WHICH, len(need_row), len(SOURCES)))

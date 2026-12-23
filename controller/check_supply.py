@@ -32,6 +32,8 @@ and the point where the feedback tap leaves it: that copper adds to the sense re
 between the reference resistor's pad and the sense resistor's pad with every source of the rail at full scale, an
 offset that also moves with the other sources. It is held to TAP_PCT of full scale too, either way (touchup.py
 gives each reference resistor its own track, and leads the rail past its pad where the rail passes through it).
+Copper of one net that comes closer than BRIDGE without touching counts as joined, at the point that hurts most, for
+the tap and for the reference: the rule check holds the gap between nets only, and a fabricator may close it.
 
 Prints the tables; exits 1 if a supply-class net has no row, if a path is below its width, if its track or one of
 those vias warms by more than RISE, if a source's tracks come to more than TRACK_OHM, or its tap or its rail adds more
@@ -59,6 +61,8 @@ RHO = 0.0172                                              # copper, 1.72e-8 ohm 
 DAC_FULL_SCALE, MIRROR = 2.5, 4.99 / 10.0                 # as in circuit.py: full scale = 2.5 V x 0.499 / sense resistor
 TRACK_OHM = 1.0                                           # allowed between a sense resistor and the chip; spice_check.py tests with it
 TAP_PCT = 0.1                                             # most that copper shared with a load may add to a sense resistor, on the tap's side and on the rail's, %: its tolerance
+BRIDGE = 0.15                                             # the board's gap rule, mm. The rule check holds it between nets only; copper of one net
+                                                          # that comes closer without touching may leave the fabricator joined, and counts as joined
 RAILS = {"VQA": "U3.10", "VQB": "U4.10", "VQC": "U5.10"}  # the current sources' rails: output pin of each regulator
 # Per board: file; rows of net, source pad, load pads, required width (None: report only), worst-case current in A
 # (None: not judged); nets in a supply class that need no row, each with its reason.
@@ -154,7 +158,7 @@ def sources():
 
 
 def mesh(net, keys):
-    """The net's tracks as a graph, along centre lines: node -> [(node, (mm, ohm))]; a node is (x, y, layer). A via
+    """The net's tracks as a graph, along centre lines: node -> [(node, (mm, ohm, width))]; a node is (x, y, layer). A via
     joins the two outer layers at no length. Each pad in `keys` is a node that joins every track end and via lying
     on it, on the layers it has: a track that passes under a surface pad on the other side is not joined to it."""
     edges = collections.defaultdict(list)
@@ -163,15 +167,15 @@ def mesh(net, keys):
         if t.GetNetname() != net:
             continue
         if t.Type() == pcbnew.PCB_VIA_T:
-            a, b, hop = spot(t.GetPosition(), pcbnew.F_Cu), spot(t.GetPosition(), pcbnew.B_Cu), (0.0, 0.0)
+            a, b, hop = spot(t.GetPosition(), pcbnew.F_Cu), spot(t.GetPosition(), pcbnew.B_Cu), (0.0, 0.0, mm(t.GetWidth(pcbnew.F_Cu)))
         else:
-            a, b, hop = spot(t.GetStart(), t.GetLayer()), spot(t.GetEnd(), t.GetLayer()), (mm(t.GetLength()), RHO * mm(t.GetLength()) / (mm(t.GetWidth()) * COPPER))
+            a, b, hop = spot(t.GetStart(), t.GetLayer()), spot(t.GetEnd(), t.GetLayer()), (mm(t.GetLength()), RHO * mm(t.GetLength()) / (mm(t.GetWidth()) * COPPER), mm(t.GetWidth()))
         edges[a].append((b, hop)); edges[b].append((a, hop))
     for k in keys:
         pad, box = pad_of[k], pad_of[k].GetBoundingBox()
         for n in [n for n in edges if not isinstance(n, str) and (pad.HasHole() or pad.IsOnLayer(n[2]))
                   and box.Contains(pcbnew.VECTOR2I(pcbnew.FromMM(n[0]), pcbnew.FromMM(n[1])))]:
-            edges[k].append((n, (0.0, 0.0))); edges[n].append((k, (0.0, 0.0)))
+            edges[k].append((n, (0.0, 0.0, 0.0))); edges[n].append((k, (0.0, 0.0, 0.0)))
     return edges
 
 
@@ -191,9 +195,55 @@ def route(edges, start, goal):
                 heapq.heappush(heap, (d + hop[0], n, v))
 
 
+def pieces(way, at):
+    """The hops of a way as copper: (x0, y0, x1, y1, layers, width). A via is a dot on both layers."""
+    out = []
+    for node, hop in way:
+        if not isinstance(at, str) and not isinstance(node, str):
+            out.append((at[0], at[1], node[0], node[1], {at[2], node[2]}, hop[2]))
+        at = node
+    return out
+
+
+def boxed(k):
+    """A pad as copper: its box, on the layers it has."""
+    b = pad_of[k].GetBoundingBox()
+    return mm(b.GetLeft()), mm(b.GetTop()), mm(b.GetRight()), mm(b.GetBottom()), {l for l in LAYERS if pad_of[k].HasHole() or pad_of[k].IsOnLayer(l)}, None
+
+
+def close(x, y, layer, half, copper):
+    """True where copper of this half width, centred here, comes closer than BRIDGE to one of these pieces."""
+    for x0, y0, x1, y1, layers, width in copper:
+        if layer not in layers:
+            continue
+        if width is None:
+            d = math.hypot(max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1))
+        else:
+            vx, vy = x1 - x0, y1 - y0
+            f = max(0, min(1, ((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy))) if vx or vy else 0
+            d = math.hypot(x - x0 - f * vx, y - y0 - f * vy) - width / 2
+        if d - half < BRIDGE - 1e-6:
+            return True
+    return False
+
+
+def along(a, b, hop):
+    """Points on a track from a to b, G apart, with the layer: (part of the way, x, y, layer). A via: its centre, on both layers."""
+    n = max(1, int(hop[0] / G + 0.5))
+    return [(i / n, a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, l) for i in range(n + 1) for l in {a[2], b[2]}]
+
+
+def reaches(copper, k):
+    """True where one of these tracks comes closer than BRIDGE to this pad."""
+    pad = [boxed(k)]
+    return any(close(x, y, l, w / 2, pad) for x0, y0, x1, y1, ls, w in copper if w is not None for l in ls
+               for _, x, y, _ in along((x0, y0, l), (x1, y1, l), (math.hypot(x1 - x0, y1 - y0),)))
+
+
 def inside_loop(s):
     """Track that carries the load current between the sense resistor's pad and the point where the feedback tap
-    leaves it: (mm, ohm). None where the tracks do not meet end to end."""
+    leaves it: (mm, ohm). None where the tracks do not meet end to end. Where the tap's own copper comes closer than
+    BRIDGE to the load's track further on, outside the pad, the two count as joined there: the furthest such point."""
     edges = mesh(s.net, (s.sense, s.fet, s.tap))
     current, sensed = route(edges, s.sense, s.fet), route(edges, s.sense, s.tap)
     if current is None or sensed is None:
@@ -203,15 +253,27 @@ def inside_loop(s):
         if a[0] != b[0]:
             break
         shared.append(a[1])
-    return sum(h[0] for h in shared), sum(h[1] for h in shared)
+    worst = (sum(h[0] for h in shared), sum(h[1] for h in shared))
+    own = pieces(sensed[len(shared):], current[len(shared) - 1][0] if shared else s.sense) + [boxed(s.tap)]
+    pad, at, run = boxed(s.sense), s.sense, (0.0, 0.0)
+    for node, hop in current:
+        if not isinstance(at, str) and not isinstance(node, str):
+            for f, x, y, l in along(at, node, hop):
+                if not (pad[0] <= x <= pad[2] and pad[1] <= y <= pad[3]) and close(x, y, l, hop[2] / 2, own):
+                    worst = max(worst, (run[0] + f * hop[0], run[1] + f * hop[1]))
+        at, run = node, (run[0] + hop[0], run[1] + hop[1])
+    return max(worst, run) if reaches(own, s.fet) else worst
 
 
 def rail_offset(s, all_sources):
     """Volts between the sense resistor's rail pad and the reference resistor's rail pad, with every source of the
-    rail at full scale: the rail's copper between the two, times what flows in it. None where it cannot be traced."""
+    rail at full scale: the rail's copper between the two, times what flows in it. None where it cannot be traced.
+    Where the reference's own copper (its pad, and the track to it in which no source's current flows) comes closer
+    than BRIDGE to other copper of the rail, the two count as joined there: the point that moves the source most."""
     rail, mine = pad_of[far(s.sense)].GetNetname(), [x for x in all_sources if x.rail == s.rail]
     mirror = next(k for k, p in pad_of.items() if k[0] == "R" and leaf(p.GetNetname()) == "I_%s_MIR" % s.name)
-    edges = mesh(rail, [RAILS[s.rail], far(mirror)] + [far(x.sense) for x in mine])
+    every = [k for k, p in pad_of.items() if p.GetNetname() == rail]
+    edges = mesh(rail, every)                             # every pad of the rail joins the track ends on it
     if any(route(edges, RAILS[s.rail], k) is None for k in [far(mirror)] + [far(x.sense) for x in mine]):
         return None
     amps = collections.Counter()                          # current in each stretch: every source draws through its way from the regulator
@@ -226,7 +288,28 @@ def rail_offset(s, all_sources):
         for node, hop in route(edges, at, goal):
             v, at = v - amps[frozenset((at, node))] * hop[1], node
         return v
-    return volt(far(s.sense)) - volt(far(mirror))
+    worst, at_sense, way = volt(far(s.sense)) - volt(far(mirror)), volt(far(s.sense)), route(edges, RAILS[s.rail], far(mirror))
+    nodes = [RAILS[s.rail]] + [n for n, _ in way]
+    i = len(way)
+    while i and not amps[frozenset(nodes[i - 1:i + 1])]:
+        i -= 1
+    own, mine_too, seen = pieces(way[i:], nodes[i]) + [boxed(far(mirror))], {frozenset(nodes[j:j + 2]) for j in range(i, len(way))}, set()
+    for u in list(edges):
+        for v, hop in edges[u]:
+            key = frozenset((u, v))
+            if isinstance(u, str) or isinstance(v, str) or key in seen or key in mine_too:
+                continue
+            seen.add(key)
+            hits = [f for f, x, y, l in along(u, v, hop) if close(x, y, l, hop[2] / 2, own)]
+            if hits and route(edges, RAILS[s.rail], u) is not None:       # shortcut: copper that hangs on the rail by a pour or a pad only is left out
+                vu, vv = volt(u), volt(v)
+                for f in (hits[0], hits[-1]):             # the volts run evenly along a track: the ends of the close stretch are the extremes
+                    if abs(at_sense - (vu + (vv - vu) * f)) > abs(worst):
+                        worst = at_sense - (vu + (vv - vu) * f)
+    for k in every:
+        if k != far(mirror) and reaches(own, k) and route(edges, RAILS[s.rail], k) is not None and abs(at_sense - volt(k)) > abs(worst):
+            worst = at_sense - volt(k)
+    return worst
 
 
 def rise(amps, area):

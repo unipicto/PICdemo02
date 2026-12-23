@@ -97,6 +97,7 @@ def search(starts, goals, ok, viaok, aim):
 
 searched = [0]
 report, total, doomed, pours = [], 0, [], []
+laid = set()                                              # (net, x, y) of the vias laid in this run
 for net in sorted({p.GetNetname() for p in board.GetPads() if p.GetNetname().split("/")[-1] in WIDE}):
     width = WIDE[net.split("/")[-1]]
     mine = [t for t in board.GetTracks() if t.GetNetname() == net]
@@ -195,10 +196,10 @@ for net in sorted({p.GetNetname() for p in board.GetPads() if p.GetNetname().spl
             doomed += comp
             for s in new:
                 if len(s) == 2:
-                    at = pcbnew.VECTOR2I(pcbnew.FromMM(s[0]), pcbnew.FromMM(s[1]))
-                    if any(t.Type() == pcbnew.PCB_VIA_T and t.GetNetCode() == code and t.GetPosition() == at for t in board.GetTracks()):
-                        continue                          # two stretches of one net meet here: the via is there already
-                    v = pcbnew.PCB_VIA(board); v.SetPosition(at)
+                    if (code,) + s in laid:               # two re-laid stretches of one net meet here: one via, not two on one spot
+                        continue
+                    laid.add((code,) + s)
+                    v = pcbnew.PCB_VIA(board); v.SetPosition(pcbnew.VECTOR2I(pcbnew.FromMM(s[0]), pcbnew.FromMM(s[1])))
                     v.SetWidth(F, pcbnew.FromMM(VIA)); v.SetDrill(pcbnew.FromMM(DRILL)); v.SetLayerPair(F, B); v.SetNetCode(code); board.Add(v)
                 elif s[:2] != s[2:4]:
                     t = pcbnew.PCB_TRACK(board); t.SetStart(pcbnew.VECTOR2I(pcbnew.FromMM(s[0]), pcbnew.FromMM(s[1]))); t.SetEnd(pcbnew.VECTOR2I(pcbnew.FromMM(s[2]), pcbnew.FromMM(s[3])))

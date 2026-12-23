@@ -71,7 +71,7 @@ Supply current limit 2 A. Thermistor target 25 °C.
 
 | Step | Measure | Pass limit | Source |
 |---|---|---|---|
-| C1 | `start`; temperature settles. | Within ±0.1 °C of target in under 60 s; cooler current below 1.5 A. | `controller/circuit.py` (driver limit 1.5 A); settling: judgement, the loop is not simulated |
+| C1 | `start`; temperature settles. | Within ±0.1 °C of target in under 60 s; cooler current below 1.5 A; on this board the reading is up to 16 % above the true current (`docs/controller.md`). | `controller/circuit.py` (driver limit 1.5 A); settling: judgement, the loop is not simulated |
 | C2 | Laser 1 (GAIN) from 0 to 100 mA in 2 mA steps, light measured on MON and with a power meter at the facet (large-area detector). | Threshold 10 to 25 mA; slope 0.08 to 0.16 W/A before the fibre; forward voltage below 2.0 V at 80 mA. | `demo_params.py` `laser_threshold`, `laser_slope` |
 | C3 | Spectrum at GAIN 80 mA, SOA 60 mA. | Wavelength 1530 to 1565 nm; side-mode suppression above 30 dB. | `demo_params.py` `wavelength`, 802.3 `smsr_min` |
 | C4 | Tuning: DBRr 0 to 50 mA. | Wavelength moves 4 to 8 nm; side-mode suppression stays above 30 dB between mode hops. | `demo_params.py` `dbr_tuning` |

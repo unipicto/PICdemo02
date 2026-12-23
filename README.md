@@ -19,6 +19,8 @@ https://doi.org/10.5281/zenodo.25135742) with the same chip. New here: a network
 a line card that carries 10 Gb/s Ethernet through the chip, a standard 12-fibre optical connector,
 and a stand-in front end from catalogue parts that lets the electronics work before any chip exists.
 
+Designed by an AI agent under my direction; I set the goals and review gates.
+
 ![PICdemo02: three boards on one plate, the network and fibre ports, chip layout and eye diagram](images/hero.png)
 
 **This is a teaching demonstrator, not a product design.** The chip is drawn with

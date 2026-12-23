@@ -6,6 +6,9 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+### Changed
+- `README.md` says who did the work: designed by an AI agent under the author's direction, who set the goals and the review gates.
+
 ## [0.4.0] - 2026-12-22
 
 The supply check no longer works from a list kept by hand. A reader's question after 0.3.1, whether the thin supply

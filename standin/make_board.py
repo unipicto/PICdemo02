@@ -319,6 +319,7 @@ def route():
     assert abs(length["RX_P"] + length["RXP_AC"] - length["RX_N"] - length["RXN_AC"]) < 0.05, "the receiver's two lines differ in length"
     print("10 Gb/s line lengths, mm:", {n: round(v, 1) for n, v in length.items()})
     print("OK routed: %s - %d tracks and vias" % (OUT, len(board.GetTracks())))
+    subprocess.run([sys.executable, os.path.join(HERE, "..", "controller", "touchup.py"), "standin"], check=True)     # wider supply tracks, larger vias
 
 
 if __name__ == "__main__":

@@ -234,7 +234,7 @@ Every figure and table is written by a script in this repository; none is drawn 
 | `pcb/` board, carrier, bond list, drawings, fabrication files | `pcb/make_board.py`, `make_carrier.py`, `bond_diagram.py`, `make_bom.py` | `board` |
 | `standin/` board, parts list, drawings, fabrication files | `standin/make_board.py`, `limits.py` | `standin` (board with `ROUTE=1`) |
 | `linecard/` schematic, board, parts list, drawings, fabrication files | `linecard/circuit.py`, `controller/make_schematic.py linecard`, `linecard/make_board.py` | `linecard` (board with `ROUTE=1`) |
-| `controller/` schematic, board, fabrication files | `controller/make_schematic.py`, `make_board.py`, `autoroute.py` | `controller` (board with `ROUTE=1`) |
+| `controller/` schematic, board, fabrication files | `controller/make_schematic.py`, `make_board.py`, `autoroute.py` | `controller` (board with `ROUTE=1`; fabrication files from the board as it is with `EXPORT=1`) |
 | `images/stack_*.png`, `chip_3d.png`, `block_diagram.png`, `hero.png`, `social_preview.png`, video | `images/render_stack.py`, `stack_post.py`, `render_chip.py`, `chip_post.py`, `make_figures.py`, `make_video.py` | `images` |
 
 The committed results were produced on Windows 11 with Python 3.13.5, Nazca 0.6.1, KiCad 10.0.8,

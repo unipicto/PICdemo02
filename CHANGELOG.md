@@ -6,8 +6,57 @@ board's copper is at least a minor version.
 
 ## [Unreleased]
 
+The open items of 0.4.0 are worked off in copper. Three boards changed: the controller, the line card and the stand-in
+board keep their revision letters, and their fabrication files, 3D models, renders and rule check reports are new.
+No board was routed anew: `controller/touchup.py` was run on the committed boards. No result in `results/` and no
+firmware changed. Nothing was built or measured.
+
+### Added
+
+- `controller/touchup.py`, run at the end of each board's routing and on the committed boards. For each current
+  source it gives the feedback tap, and the reference resistor on the rail side, a track of its own to the sense
+  resistor's pad, or lays the load's track anew where the tap finds no way; it widens supply tracks in place, drills
+  vias larger and lays narrow pours over what is still thin. KiCad's rule check judges every step, a change it
+  objects to is stepped back, and the board file is put back if a finding remains that is not from the script.
+- `controller/check_supply.py` judges the feedback tap: it fails where copper shared by tap and load adds more than
+  0.1 % to a sense resistor, or where a tap cannot be traced. A new column reports the same on the rail side.
+- `EXPORT=1 ./build.sh controller` writes the controller's fabrication files from the board as it is. The supply
+  check and the fit check now run in every controller build from one place.
+
+### Fixed
+
+- `check_supply.py` traced a current source's tap without regard to the copper layer: a track that passes under a
+  surface pad on the other side counted as joined to it. On the board of 0.4.0 three sources read up to 0.02 % low
+  (`SOA` 0.79 %, is 0.81 %). Vias now join the layers, and a pad joins only what lies on its own side.
+
 ### Changed
+
+- Controller, current sources: tap and load leave the sense resistor's pad on tracks of their own on 10 of 11
+  sources. The copper they shared added up to 0.84 % to the sense resistor and now adds nothing, except 0.08 % on
+  `PHASEb`, whose pad is boxed in. Five load tracks were laid anew at 0.15 mm; `GAIN`'s is 77 mm through 6 vias and
+  brings its tracks to 0.66 ohm of the 1.0 ohm allowed (was 0.42). Six of 11 reference resistors have a track of
+  their own to the sense resistor as well.
+- Controller, cooler and converters: `TEC_LX1`, `TEC_LX2`, `TEC_CS` and the 6.5 V converter's switch node read
+  0.80 mm and 5 K (were 0.50 to 0.60 mm, 8 to 11 K). The 12 V input's single via is of 0.6 mm drill, 9 K (was
+  0.4 mm, 17 K). The check requires 0.8 mm on the four nets.
+- Line card: the converter's switch node reads 0.80 mm and 6 K, its two vias of 0.40 mm drill 8 K (were 0.60 mm,
+  9 K and 13 K); its row requires the class width of 0.8 mm again. The 2.5 V rail's narrowest stretch is 0.20 mm
+  (was 0.15 mm).
+- Stand-in board: the via on `TEC+` is of 0.35 mm drill, 9 K (was 0.25 mm, 15 K).
 - `README.md` says who did the work: designed by an AI agent under the author's direction, who set the goals and the review gates.
+
+### Open
+
+- Five reference resistors (`DBRf`, `DBRfb`, `DBRr`, `GAINb`, `SOA`) sit in a chain on their rail that feeds other
+  parts and were left: an offset of up to 0.16 % of full scale that moves with the other sources' currents.
+  Reported by the check, not judged.
+- `PHASEb`'s tap keeps 16 mm of shared track, 0.08 % against the limit of 0.1 %.
+- The stand-in board's via on `TEC-` stays at 0.25 mm drill, 15 K at 1.5 A; the line card's 2.5 V rail stays under
+  its 0.5 mm class at three fine-pitch pins (1 K at 0.2 A).
+- All three routing chains were run once end to end with `touchup.py`, on a copy, and passed. On the controller
+  `PHASEb` passed at 0.09 % of the 0.1 % allowed: its sense pad is boxed in by the placement, and another run
+  may fail there.
+- The pictures and the video under `images/` were not rendered again; they show the boards before this change.
 
 ## [0.4.0] - 2026-12-22
 

@@ -3,7 +3,7 @@
 #   ./build.sh chip    chip layout, its checks, the link simulation and the digital twin (needs Nazca in .venv, KLayout, cargo)
 #   ./build.sh board   board, carrier, bond list, fabrication files, drawings, 3D (needs KiCad 10, KLayout, FreeCAD)
 #   ./build.sh linecard     line card: schematic, parts list, board rule check, fabrication files, drawings (needs KiCad 10); add ROUTE=1 to place and route it again (40 seconds)
-#   ./build.sh controller   controller schematic and its check, firmware tests (needs KiCad 10, cargo); add ROUTE=1 to place and route the board (about 12 minutes)
+#   ./build.sh controller   controller schematic and its check, firmware tests (needs KiCad 10, cargo); add ROUTE=1 to place and route the board (about 12 minutes), or EXPORT=1 to write the fabrication files from the board as it is
 #   ./build.sh standin      stand-in front end board: limits, rule check, fabrication files, drawings (needs KiCad 10); add ROUTE=1 to place and route it again (20 seconds)
 #   ./build.sh images       stacked-board renders, 3D chip view, block diagram, hero, social preview and the portrait video (needs KiCad, FreeCAD, Blender, ffmpeg; about 12 minutes)
 #   ./build.sh fem          heat in chip and carrier, waveguide modes and bends, modulator capacitance (femwell, scikit-fem, gmsh in .venv; about 15 minutes)
@@ -63,8 +63,10 @@ if [ "${1:-}" = controller ]; then
   if [ "${ROUTE:-}" = 1 ]; then      # minutes to an hour, a different board every run; if the rule check below fails, run it again; needs FREEROUTING_JAR and JAVA (25) or the copies in _dl/freerouting
     "$KICAD/python" controller/make_board.py | tail -1
     "$KICAD/python" controller/autoroute.py | tail -8
-    "$KICAD/python" controller/check_supply.py | tail -1
-    "$KICAD/python" controller/fit_check.py | tail -1
+  fi
+  "$KICAD/python" controller/check_supply.py | tail -1        # widths, temperature rise, vias, the current sources' taps
+  "$KICAD/python" controller/fit_check.py | tail -1           # and the fit on the chip board
+  if [ "${ROUTE:-}" = 1 ] || [ "${EXPORT:-}" = 1 ]; then       # EXPORT=1: after touchup.py was run by hand on the committed board
     (cd controller && "$KICAD/kicad-cli" pcb drc --severity-all --schematic-parity --exit-code-violations -o drc.rpt controller.kicad_pcb | tail -2)
     (cd controller && "$KICAD/kicad-cli" pcb render --side top -w 2000 -h 1950 -o drawings/render_top.png controller.kicad_pcb > /dev/null)
     (cd controller && "$KICAD/kicad-cli" pcb render --side bottom -w 2000 -h 1950 -o drawings/render_bottom.png controller.kicad_pcb > /dev/null)
@@ -73,9 +75,6 @@ if [ "${1:-}" = controller ]; then
     (cd controller && "$KICAD/kicad-cli" pcb export pos -o fab/controller-pos.csv --format csv --units mm --use-drill-file-origin controller.kicad_pcb > /dev/null)
     (cd controller && "$KICAD/kicad-cli" pcb export step -o controller.step --subst-models --force --drill-origin controller.kicad_pcb > /dev/null)
     (cd controller && "$KICAD/kicad-cli" pcb export pdf -o drawings/placement.pdf -l "Edge.Cuts,F.SilkS,F.Fab,B.Fab" --mode-single --black-and-white --include-border-title --scale 1.5 controller.kicad_pcb > /dev/null)
-  else
-    "$KICAD/python" controller/check_supply.py | tail -1      # the committed board: widths, temperature rise, vias
-    "$KICAD/python" controller/fit_check.py | tail -1         # and its fit on the chip board
   fi
 fi
 if [ "${1:-}" = linecard ]; then
@@ -87,7 +86,7 @@ if [ "${1:-}" = linecard ]; then
   lc sch export bom --fields 'Reference,Value,Footprint,Part,${QUANTITY}' --labels 'Refs,Value,Footprint,Part,Qty' --group-by 'Value,Footprint' --ref-range-delimiter "" -o bom.csv linecard.kicad_sch
   if [ "${ROUTE:-}" = 1 ]; then      # needs FREEROUTING_JAR and JAVA or the copies in _dl/freerouting; a different routing every run
     "$KICAD/python" linecard/make_board.py | tail -1
-    "$KICAD/python" linecard/make_board.py route | tail -2
+    "$KICAD/python" linecard/make_board.py route | tail -3
   fi
   lc pcb drc --severity-all --all-track-errors --schematic-parity --exit-code-violations -o drc.rpt linecard.kicad_pcb
   "$KICAD/python" controller/check_supply.py linecard | tail -1   # its supply paths: every net in a supply class, by temperature rise
@@ -106,7 +105,7 @@ if [ "${1:-}" = standin ]; then
   "$KICAD/python" standin/limits.py | tail -1
   if [ "${ROUTE:-}" = 1 ]; then      # needs FREEROUTING_JAR and JAVA or the copies in _dl/freerouting; a different routing every run
     "$KICAD/python" standin/make_board.py | tail -1
-    "$KICAD/python" standin/make_board.py route | tail -2
+    "$KICAD/python" standin/make_board.py route | tail -3
   fi
   sb pcb drc --severity-all --all-track-errors --exit-code-violations -o drc.rpt standin.kicad_pcb
   "$KICAD/python" controller/check_supply.py standin | tail -1    # its supply paths: every net in a supply class, by temperature rise

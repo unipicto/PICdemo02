@@ -37,6 +37,7 @@ if stage == "all":
         else:
             subprocess.run([sys.executable, __file__, s], check=True)
     subprocess.run([sys.executable, os.path.join(HERE, "relay.py")], check=True)       # re-lay and pour the thin supply stretches
+    subprocess.run([sys.executable, os.path.join(HERE, "touchup.py")], check=True)     # taps of the current sources, wider tracks, larger vias
     os.remove(DSN); os.remove(SES)
     sys.exit(0)
 

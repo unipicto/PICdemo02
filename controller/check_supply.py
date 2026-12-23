@@ -27,10 +27,13 @@ Current sources: at up to 150 mA heat is not what limits their tracks. From the 
 and the socket to the chip board's bond finger, every track of the three nets is counted in series (more than the
 path itself; vias left out) and must stay under TRACK_OHM, the resistance controller/spice_check.py puts in series
 with its load. The second table also gives the track that carries the load current between the sense resistor's pad
-and the point where the feedback tap leaves it: that copper adds to the sense resistor. It is reported, not judged.
+and the point where the feedback tap leaves it: that copper adds to the sense resistor, and may add TAP_PCT at most
+(touchup.py lays each tap its own track). The last column is the same on the rail side: the voltage along the rail
+between the reference resistor's pad and the sense resistor's pad with every source of the rail at full scale, an
+offset that also moves with the other sources. It is reported, not judged.
 
 Prints the tables; exits 1 if a supply-class net has no row, if a path is below its width, if its track or one of
-those vias warms by more than RISE, or if a source's tracks come to more than TRACK_OHM.
+those vias warms by more than RISE, if a source's tracks come to more than TRACK_OHM, or its tap adds more than TAP_PCT.
 """
 import collections
 import fnmatch
@@ -53,6 +56,7 @@ SIGNAL = ("Default", "Fast")                              # classes that are not
 RHO = 0.0172                                              # copper, 1.72e-8 ohm m: ohm = RHO x mm / (mm x um)
 DAC_FULL_SCALE, MIRROR = 2.5, 4.99 / 10.0                 # as in circuit.py: full scale = 2.5 V x 0.499 / sense resistor
 TRACK_OHM = 1.0                                           # allowed between a sense resistor and the chip; spice_check.py tests with it
+TAP_PCT = 0.1                                             # most that copper shared by load and feedback tap may add to a sense resistor, %: its tolerance
 RAILS = {"VQA": "U3.10", "VQB": "U4.10", "VQC": "U5.10"}  # the current sources' rails: output pin of each regulator
 # Per board: file; rows of net, source pad, load pads, required width (None: report only), worst-case current in A
 # (None: not judged); nets in a supply class that need no row, each with its reason.
@@ -60,16 +64,16 @@ RAILS = {"VQA": "U3.10", "VQB": "U4.10", "VQC": "U5.10"}  # the current sources'
 BOARDS = {
     "controller": ("controller.kicad_pcb", [
         ("V5", "L1.2", ("U33.9", "U33.11", "U33.18", "U33.20", "U33.1"), 0.5, 1.0),   # cooler driver feed: 1.5 A at up to 3 V, from 5 V
-        ("TEC_LX1", "L3.1", ("U33.19", "U33.21", "U33.23"), 0.5, 1.5),               # the cooler driver's limit (circuit.py)
-        ("TEC_LX2", "L4.1", ("U33.6", "U33.8", "U33.10"), 0.5, 1.5),
-        ("TEC_CS", "L3.2", ("R168.1",), 0.5, 1.5),
+        ("TEC_LX1", "L3.1", ("U33.19", "U33.21", "U33.23"), 0.8, 1.5),               # the cooler driver's limit (circuit.py)
+        ("TEC_LX2", "L4.1", ("U33.6", "U33.8", "U33.10"), 0.8, 1.5),
+        ("TEC_CS", "L3.2", ("R168.1",), 0.8, 1.5),
         ("TEC+", "R168.2", ("J6.1", "J6.2"), 0.5, 1.5),
         ("TEC-", "L4.2", ("J6.3", "J6.4"), 0.5, 1.5),
         # 12 V input, estimated: 5 V rail 1.0 A and 6.5 V rail 1.5 A (current sources at full scale 0.99 A, the rest about
         # 0.5 A) through 90 % converters, 16.5 W; line card 0.6 A, 7.2 W; at 10.8 V in. Not the 3 A the supply may deliver.
         ("VIN_RAW", "J1.1", ("D1.2",), 0.8, 2.2),
         ("V5_SW", "U1.2", ("L1.1",), 0.5, 1.0),               # the 5 V rail's current, through its coil
-        ("V6_SW", "U2.2", ("L2.1",), 0.5, 1.5),               # the 6.5 V rail's
+        ("V6_SW", "U2.2", ("L2.1",), 0.8, 1.5),               # the 6.5 V rail's
         ("+12V", "D1.1", ("U1.3", "U2.3"), None, 1.5),        # the two converters: 16.5 W at 10.8 V
         ("+12V", "D1.1", ("U8.8", "U31.4", "U32.4"), None, None),   # amplifiers and the negative rail's converter: tens of mA
         ("+12V", "D1.1", ("J15.1", "J15.2"), 0.5, 0.6),       # the line card: about 0.6 A
@@ -78,7 +82,7 @@ BOARDS = {
     ], {}),
     "linecard": ("../linecard/linecard.kicad_pcb", [      # linecard/circuit.py LOAD_3V3: module 1.2, retimer 0.17, driver 0.193, the rest 0.02 A
         ("+12V", "J1.1", ("U1.3",), 0.5, 0.6),            # 1.6 A at 3.3 V through the converter, from 10.8 V
-        ("V3_SW", "U1.2", ("L1.1",), None, 1.6),          # 0.6 mm between the two pads, under its 0.8 mm class: judged on its rise
+        ("V3_SW", "U1.2", ("L1.1",), 0.8, 1.6),
         ("+3V3", "L1.2", ("L2.1", "L3.1"), 0.5, 1.6),     # to the module's two filters; judged at all of the rail
         ("+3V3", "L1.2", ("U2.1", "U2.2"), None, 0.2),    # the 2.5 V regulator
         ("+3V3", "L1.2", ("U4.15",), None, 0.17),         # the retimer
@@ -147,35 +151,49 @@ def sources():
     return out
 
 
+def mesh(net, keys):
+    """The net's tracks as a graph, along centre lines: node -> [(node, (mm, ohm))]; a node is (x, y, layer). A via
+    joins the two outer layers at no length. Each pad in `keys` is a node that joins every track end and via lying
+    on it, on the layers it has: a track that passes under a surface pad on the other side is not joined to it."""
+    edges = collections.defaultdict(list)
+    spot = lambda v, layer: (round(mm(v.x), 3), round(mm(v.y), 3), layer)
+    for t in board.GetTracks():
+        if t.GetNetname() != net:
+            continue
+        if t.Type() == pcbnew.PCB_VIA_T:
+            a, b, hop = spot(t.GetPosition(), pcbnew.F_Cu), spot(t.GetPosition(), pcbnew.B_Cu), (0.0, 0.0)
+        else:
+            a, b, hop = spot(t.GetStart(), t.GetLayer()), spot(t.GetEnd(), t.GetLayer()), (mm(t.GetLength()), RHO * mm(t.GetLength()) / (mm(t.GetWidth()) * COPPER))
+        edges[a].append((b, hop)); edges[b].append((a, hop))
+    for k in keys:
+        pad, box = pad_of[k], pad_of[k].GetBoundingBox()
+        for n in [n for n in edges if not isinstance(n, str) and (pad.HasHole() or pad.IsOnLayer(n[2]))
+                  and box.Contains(pcbnew.VECTOR2I(pcbnew.FromMM(n[0]), pcbnew.FromMM(n[1])))]:
+            edges[k].append((n, (0.0, 0.0))); edges[n].append((k, (0.0, 0.0)))
+    return edges
+
+
+def route(edges, start, goal):
+    """Shortest way from start to goal: [(node, hop to it)], or None where the tracks do not meet end to end."""
+    best, back, heap, n = {start: 0.0}, {}, [(0.0, 0, start)], 0
+    while heap:
+        d, _, u = heapq.heappop(heap)
+        if u == goal:
+            way = []
+            while u != start:
+                way.append((u, back[u][1])); u = back[u][0]
+            return way[::-1]
+        for v, hop in edges[u] if d <= best[u] else ():
+            if d + hop[0] < best.get(v, 1e9):
+                best[v], back[v], n = d + hop[0], (u, hop), n + 1
+                heapq.heappush(heap, (d + hop[0], n, v))
+
+
 def inside_loop(s):
     """Track that carries the load current between the sense resistor's pad and the point where the feedback tap
-    leaves it: (mm, ohm), along track centre lines. None where the tracks do not meet end to end."""
-    edges = collections.defaultdict(list)
-    spot = lambda v: (round(mm(v.x), 3), round(mm(v.y), 3))
-    for t in board.GetTracks():
-        if t.GetNetname() == s.net and t.Type() == pcbnew.PCB_TRACE_T:
-            a, b, hop = spot(t.GetStart()), spot(t.GetEnd()), (mm(t.GetLength()), RHO * mm(t.GetLength()) / (mm(t.GetWidth()) * COPPER))
-            edges[a].append((b, hop)); edges[b].append((a, hop))
-    for k in (s.sense, s.fet, s.tap):                     # a pad joins every track end that lies on it
-        box = pad_of[k].GetBoundingBox()
-        for n in [n for n in edges if not isinstance(n, str) and box.Contains(pcbnew.VECTOR2I(pcbnew.FromMM(n[0]), pcbnew.FromMM(n[1])))]:
-            edges[k].append((n, (0.0, 0.0))); edges[n].append((k, (0.0, 0.0)))
-
-    def route(goal):                                      # shortest way from the sense resistor's pad: [(node, hop to it)]
-        best, back, heap, n = {s.sense: 0.0}, {}, [(0.0, 0, s.sense)], 0
-        while heap:
-            d, _, u = heapq.heappop(heap)
-            if u == goal:
-                way = []
-                while u != s.sense:
-                    way.append((u, back[u][1])); u = back[u][0]
-                return way[::-1]
-            for v, hop in edges[u] if d <= best[u] else ():
-                if d + hop[0] < best.get(v, 1e9):
-                    best[v], back[v], n = d + hop[0], (u, hop), n + 1
-                    heapq.heappush(heap, (d + hop[0], n, v))
-
-    current, sensed = route(s.fet), route(s.tap)
+    leaves it: (mm, ohm). None where the tracks do not meet end to end."""
+    edges = mesh(s.net, (s.sense, s.fet, s.tap))
+    current, sensed = route(edges, s.sense, s.fet), route(edges, s.sense, s.tap)
     if current is None or sensed is None:
         return None
     shared = []
@@ -184,6 +202,29 @@ def inside_loop(s):
             break
         shared.append(a[1])
     return sum(h[0] for h in shared), sum(h[1] for h in shared)
+
+
+def rail_offset(s, all_sources):
+    """Volts between the sense resistor's rail pad and the reference resistor's rail pad, with every source of the
+    rail at full scale: the rail's copper between the two, times what flows in it. None where it cannot be traced."""
+    rail, mine = pad_of[far(s.sense)].GetNetname(), [x for x in all_sources if x.rail == s.rail]
+    mirror = next(k for k, p in pad_of.items() if k[0] == "R" and leaf(p.GetNetname()) == "I_%s_MIR" % s.name)
+    edges = mesh(rail, [RAILS[s.rail], far(mirror)] + [far(x.sense) for x in mine])
+    if any(route(edges, RAILS[s.rail], k) is None for k in [far(mirror)] + [far(x.sense) for x in mine]):
+        return None
+    amps = collections.Counter()                          # current in each stretch: every source draws through its way from the regulator
+    for x in mine:
+        at = RAILS[s.rail]
+        for node, hop in route(edges, at, far(x.sense)):
+            amps[frozenset((at, node))] += x.amps
+            at = node
+
+    def volt(goal):
+        at, v = RAILS[s.rail], 0.0
+        for node, hop in route(edges, at, goal):
+            v, at = v - amps[frozenset((at, node))] * hop[1], node
+        return v
+    return volt(far(s.sense)) - volt(far(mirror))
 
 
 def rise(amps, area):
@@ -375,13 +416,16 @@ if SOURCES:
         assert float(re.search(r"^TRACK_OHM = ([\d.]+)", f.read(), re.M).group(1)) == TRACK_OHM, "spice_check.py tests the sources with another track resistance"
     chip = pcbnew.LoadBoard(glob.glob(os.path.join(HERE, "..", "pcb", "picdemo*.kicad_pcb"))[0])
     ohms = lambda b, net: sum(RHO * mm(t.GetLength()) / (mm(t.GetWidth()) * COPPER) for t in b.GetTracks() if t.Type() == pcbnew.PCB_TRACE_T and leaf(t.GetNetname()) == net)
-    print("\n| Source | Full scale, mA | Sense resistor, ohm | Tracks from there to the chip, ohm (at most %g) | Drop in them at full scale, mV | Load-carrying track inside the sense loop, mm | It adds to the sense resistor, %% |\n|---|---|---|---|---|---|---|" % TRACK_OHM)
+    print("\n| Source | Full scale, mA | Sense resistor, ohm | Tracks from there to the chip, ohm (at most %g) | Drop in them at full scale, mV | Load-carrying track inside the sense loop, mm | It adds to the sense resistor, %% (at most %g) | Rail between reference and sense resistor, %% of full scale |\n|---|---|---|---|---|---|---|---|" % (TRACK_OHM, TAP_PCT))
     for s in SOURCES:
         parts = ohms(board, leaf(s.net)), ohms(board, s.name), ohms(chip, s.name)
         assert all(parts), "%s: a stretch of its path has no track" % s.name
-        loop = inside_loop(s)
-        print("| %s | %.0f | %g | %.2f | %.0f | %s | %s |" % (s.name, s.amps * 1000, s.ohm, sum(parts), sum(parts) * s.amps * 1000,
-              "not traced" if loop is None else "%.1f" % loop[0], "-" if loop is None else "%.2f" % (100 * loop[1] / s.ohm)))
+        loop, rail = inside_loop(s), rail_offset(s, SOURCES)
+        print("| %s | %.0f | %g | %.2f | %.0f | %s | %s | %s |" % (s.name, s.amps * 1000, s.ohm, sum(parts), sum(parts) * s.amps * 1000,
+              "not traced" if loop is None else "%.1f" % loop[0], "-" if loop is None else "%.2f" % (100 * loop[1] / s.ohm),
+              "not traced" if rail is None else "%+.2f" % (100 * rail / (s.amps * s.ohm))))
+        if loop is None or 100 * loop[1] / s.ohm > TAP_PCT:
+            bad.append("%s: its feedback tap %s, at most %g %%" % (s.name, "cannot be traced" if loop is None else "shares copper with the load that adds %.2f %% to the sense resistor" % (100 * loop[1] / s.ohm), TAP_PCT))
         if sum(parts) > TRACK_OHM:
             bad.append("%s: %.2f ohm of track between its sense resistor and the chip, at most %g" % (s.name, sum(parts), TRACK_OHM))
 if bad:

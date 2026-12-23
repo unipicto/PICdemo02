@@ -341,6 +341,7 @@ def route():
     assert all(abs(after[n] - laid[n]) < 1.0 for n in FAST), "the router changed a fast line: %s" % {n: (laid[n], after[n]) for n in FAST if abs(after[n] - laid[n]) >= 1.0}
     print("fast line lengths, mm:", after)
     print("OK routed: %s - %d tracks and vias" % (OUT, len(board.GetTracks())))
+    subprocess.run([sys.executable, os.path.join(HERE, "..", "controller", "touchup.py"), "linecard"], check=True)     # wider supply tracks, larger vias
 
 
 if __name__ == "__main__":

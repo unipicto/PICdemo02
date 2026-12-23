@@ -15,11 +15,14 @@ firmware changed. Nothing was built or measured.
 
 - `controller/touchup.py`, run at the end of each board's routing and on the committed boards. For each current
   source it gives the feedback tap, and the reference resistor on the rail side, a track of its own to the sense
-  resistor's pad, or lays the load's track anew where the tap finds no way; it widens supply tracks in place, drills
-  vias larger and lays narrow pours over what is still thin. KiCad's rule check judges every step, a change it
-  objects to is stepped back, and the board file is put back if a finding remains that is not from the script.
-- `controller/check_supply.py` judges the feedback tap: it fails where copper shared by tap and load adds more than
-  0.1 % to a sense resistor, or where a tap cannot be traced. A new column reports the same on the rail side.
+  resistor's pad. A tap that finds no way there may join the load's track close to the pad; failing that the
+  load's track is laid anew. Where the rail passes through a reference resistor's pad, the rail is led past the
+  pad first. The script also widens supply tracks in place, drills vias larger and lays narrow pours over what is
+  still thin. KiCad's rule check judges every step, a change it objects to is stepped back, and the board file is
+  put back if a finding remains that is not from the script.
+- `controller/check_supply.py` judges the feedback tap and the rail: it fails where copper shared with a load adds
+  more than 0.1 % to a sense resistor on the tap's side, or moves a source by more than 0.1 % of full scale on
+  the rail's side, or where either cannot be traced. On the board of 0.4.0 it finds 9 taps and 5 rails.
 - `EXPORT=1 ./build.sh controller` writes the controller's fabrication files from the board as it is. The supply
   check and the fit check now run in every controller build from one place.
 
@@ -28,14 +31,21 @@ firmware changed. Nothing was built or measured.
 - `check_supply.py` traced a current source's tap without regard to the copper layer: a track that passes under a
   surface pad on the other side counted as joined to it. On the board of 0.4.0 three sources read up to 0.02 % low
   (`SOA` 0.79 %, is 0.81 %). Vias now join the layers, and a pad joins only what lies on its own side.
+- `controller/relay.py` could lay two vias of one net on the same spot where two re-laid stretches met. The rule
+  check reports that, and `touchup.py` then stops. Seen on a routing run of PICdemo01's controller, which shares
+  the script; no committed board has such a via. The fix was tried on that run's board, not by a new routing run.
 
 ### Changed
 
-- Controller, current sources: tap and load leave the sense resistor's pad on tracks of their own on 10 of 11
-  sources. The copper they shared added up to 0.84 % to the sense resistor and now adds nothing, except 0.08 % on
-  `PHASEb`, whose pad is boxed in. Five load tracks were laid anew at 0.15 mm; `GAIN`'s is 77 mm through 6 vias and
-  brings its tracks to 0.66 ohm of the 1.0 ohm allowed (was 0.42). Six of 11 reference resistors have a track of
-  their own to the sense resistor as well.
+- Controller, current sources, sense side: tap and load leave the sense resistor's pad on tracks of their own on
+  10 of 11 sources. The copper they shared added up to 0.84 % to the sense resistor and now adds nothing, except
+  0.02 % on `PHASEb`, whose pad is boxed in and whose tap joins the load's track 4.3 mm from the pad. Three load
+  tracks were laid anew at 0.15 mm; `GAIN`'s is 77 mm through 6 vias and brings its tracks to 0.66 ohm of the
+  1.0 ohm allowed (was 0.42).
+- Controller, current sources, rail side: all 11 reference resistors have a track of their own to the sense
+  resistor's pad. The rail between the two moved a source by up to 0.21 % of full scale with what the other
+  sources drew, and now by 0.00 %. At five of them the rail ran through the resistor's pad and was led past it
+  on 8 to 24 mm of new 0.5 mm track.
 - Controller, cooler and converters: `TEC_LX1`, `TEC_LX2`, `TEC_CS` and the 6.5 V converter's switch node read
   0.80 mm and 5 K (were 0.50 to 0.60 mm, 8 to 11 K). The 12 V input's single via is of 0.6 mm drill, 9 K (was
   0.4 mm, 17 K). The check requires 0.8 mm on the four nets.
@@ -47,15 +57,21 @@ firmware changed. Nothing was built or measured.
 
 ### Open
 
-- Five reference resistors (`DBRf`, `DBRfb`, `DBRr`, `GAINb`, `SOA`) sit in a chain on their rail that feeds other
-  parts and were left: an offset of up to 0.16 % of full scale that moves with the other sources' currents.
-  Reported by the check, not judged.
-- `PHASEb`'s tap keeps 16 mm of shared track, 0.08 % against the limit of 0.1 %.
+- The cooler driver reads the cooler's current across a 50 mohm resistor, between its pins `CS` and `OS1`, and
+  both pins tap their nets some way from the resistor's pads: 7.0 mm and 5.9 mm of track that carry the cooler's
+  current lie in between, about 4.3 and 3.6 mohm, 16 % on top of the resistor (21 % on the board of 0.4.0, before
+  the tracks were widened; tracks only, pours left out, so an upper bound). The cooler's current and its limit
+  would be low by about that much; the temperature loop still settles. Not touched and not checked. A trial on a
+  copy gave both pins a track of their own with the same script and passed every check.
+- New tracks lie 0.10 mm from copper of their own net at the least, 0.15 mm from other nets. The rule check does
+  not look at gaps inside a net; the fabricator has to hold that figure.
 - The stand-in board's via on `TEC-` stays at 0.25 mm drill, 15 K at 1.5 A; the line card's 2.5 V rail stays under
   its 0.5 mm class at three fine-pitch pins (1 K at 0.2 A).
-- All three routing chains were run once end to end with `touchup.py`, on a copy, and passed. On the controller
-  `PHASEb` passed at 0.09 % of the 0.1 % allowed: its sense pad is boxed in by the placement, and another run
-  may fail there.
+- The controller's routing chain was run once end to end with this version of `touchup.py`, on a copy. The
+  current sources passed on both sides and the rule check was at zero; the supply check failed on `TEC_CS`,
+  0.60 mm wide where 0.8 mm is asked. A run is a different board every time and that one would be repeated.
+  The line card's and the stand-in board's chains passed with the version before and were not run again; the
+  script leaves both committed boards as they are.
 - The pictures and the video under `images/` were not rendered again; they show the boards before this change.
 
 ## [0.4.0] - 2026-12-22

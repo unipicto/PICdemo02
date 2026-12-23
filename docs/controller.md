@@ -92,7 +92,7 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 | `kisym.py`, `make_schematic.py` | writes the 23-page KiCad schematic and asserts that KiCad's netlist equals `circuit.py` |
 | `make_board.py` | places every part and writes the rules: outline keep-outs, track widths per net |
 | `autoroute.py` | routes with Freerouting, imports the result, widens supply tracks, checks widths and plane connections |
-| `relay.py`, `touchup.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; gives each current source's feedback tap and reference resistor a track of its own to the sense resistor, widens supply tracks and vias in place; measures the copper from each source to each load of every net in a supply class, estimates its temperature rise and that of the vias in the path, and judges the current sources' tracks by resistance and their taps by the copper they share with the load |
+| `relay.py`, `touchup.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; gives each current source's feedback tap and reference resistor a track of its own to the sense resistor, leads the rail past a reference resistor's pad where it passes through it, widens supply tracks and vias in place; measures the copper from each source to each load of every net in a supply class, estimates its temperature rise and that of the vias in the path, and judges the current sources' tracks by resistance, and their taps and rails by the copper they share with a load |
 | `controller.kicad_sch`, `sheets/`, `drawings/schematic.pdf`, `erc.rpt` | schematic, 0 electrical rule violations |
 | `controller.kicad_pcb`, `drc.rpt` | the routed board and KiCad's rule check report |
 | `drawings/placement.pdf`, `drawings/render_top.png`, `drawings/render_bottom.png` | placement drawing and renders |
@@ -127,15 +127,27 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 - Last comes `touchup.py`, for what the router cannot know. A current source is as exact as the voltage across
   its sense resistor, and the router joins a net wherever that is shortest. The script gives the feedback tap of
   each of the 11 sources, and its reference resistor on the rail side, a track of its own to the sense resistor's
-  pad and cuts the old branch; where the tap finds no way, it lays the load's track anew instead. Nothing is cut
-  unless a way is found. It then widens the cooler's switch and sense nets and the 6.5 V converter's switch node
-  to 0.8 mm in place as far as the rule check allows, lays a narrow pour over what is still thinner, and drills
-  the 12 V input's single via 0.6 mm. On the committed board: 10 of 11 sources re-laid on the sense side (5 by a
-  new tap track, 5 by a new load track of 0.15 mm; the longest, `GAIN`'s, is 77 mm through 6 vias), 6 of 11
-  reference resistors, 33 mm of track widened to 0.8 mm and 14 mm to 0.6 mm, 17 narrow pours. The committed board is the routing run of
-  2026-12-14 with this script applied to it, not a new run. A new run ends with the script (`autoroute.py`):
-  one such run was made on a copy and passed every check, `PHASEb` at 0.09 % of the 0.1 % allowed. Its sense pad
-  is boxed in by the placement, so another run may fail there.
+  pad and cuts the old branch. A tap that finds no way to the pad may join the load's track close to the pad,
+  where that adds 0.05 % at most; only then is the load's track laid anew. Where the rail passes through a
+  reference resistor's pad on its way to other parts, a track to the sense resistor alone changes nothing: the
+  rail is first led past the pad, as wide as it was, and the pad then hangs on its own track only. Nothing is cut
+  unless a way is found, and if the rule check objects to what one of these jobs laid, the step is done again
+  without that job. The script then widens the cooler's switch and sense nets and the 6.5 V converter's switch
+  node to 0.8 mm in place as far as the rule check allows, lays a narrow pour over what is still thinner, and
+  drills the 12 V input's single via 0.6 mm. On the committed board, sense side: 7 sources by a new tap track to
+  the pad, `PHASEb` by a tap that joins the load's track 4.3 mm from the pad, 3 by a new load track of 0.15 mm
+  (the longest, `GAIN`'s, is 77 mm through 6 vias). Rail side: all 11 reference resistors, 5 of them with the rail
+  led past the pad on 8 to 24 mm of new 0.5 mm track, two of these through two vias of 0.25 mm drill (1 K at the
+  rail's 0.42 A). Further 33 mm of track widened to 0.8 mm and 14 mm to 0.6 mm, 17 narrow pours.
+  One figure the fabricator has to hold: the new tracks keep 0.15 mm from other nets, but only 0.10 mm from
+  copper of their own net (a tap beside its load track, a reference track beside its rail). The rule check does
+  not look at gaps inside a net, so a bridge there would join tap and load again and no check would see it.
+  With 0.15 mm there too, `PHASEb` loses its way and is back at 0.08 %.
+  The committed board is the routing run of 2026-12-14 with this script applied to it, not a new run. A new run
+  ends with the script (`autoroute.py`): one such run was made on a copy with this version of it. Its current
+  sources passed (sense side 11 of 11; rail side 7 of 11 on their own track, the other four within +0.07 and
+  -0.05 %) and the rule check was at zero. Its supply check failed on another point: `TEC_CS` came out 0.60 mm
+  wide where 0.8 mm is asked. Every run is a different board; that one would have to be repeated.
 - By default the router necks a track down to 75 % of its width at a fine-pitch pin: 0.11 mm here, under
   the 0.15 mm minimum. Brought up to the minimum afterwards, such exits ended 0.12 to 0.13 mm from the
   neighbouring pin (four rev B runs in a row, one to four places each). `autoroute.py` now sets the
@@ -229,7 +241,7 @@ A path to one pin of several is judged at the whole current. Vias that share a c
 | GAIN | Q2.3 | J7.4 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
 | I_SOA_S2 | R67.2 | Q4.2 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
 | SOA | Q4.3 | J7.2 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
-| I_DBRf_S2 | R76.2 | Q6.2 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
+| I_DBRf_S2 | R76.2 | Q6.2 | 0.15 | 0.05 | 0 | 1 x 0.25 mm drill, 0 K |
 | DBRf | Q6.3 | J7.3 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
 | I_DBRr_S2 | R85.2 | Q8.2 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
 | DBRr | Q8.3 | J7.6 | 0.15 | 0.05 | 0 | none |
@@ -239,7 +251,7 @@ A path to one pin of several is judged at the whole current. Vias that share a c
 | GAINb | Q12.3 | J9.4 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
 | I_SOAb_S2 | R112.2 | Q14.2 | 0.15 | 0.15 | 0 | 1 x 0.25 mm drill, 0 K |
 | SOAb | Q14.3 | J9.2 | 0.15 | 0.15 | 0 | none |
-| I_DBRfb_S2 | R121.2 | Q16.2 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
+| I_DBRfb_S2 | R121.2 | Q16.2 | 0.15 | 0.05 | 0 | 1 x 0.25 mm drill, 0 K |
 | DBRfb | Q16.3 | J9.3 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
 | I_DBRrb_S2 | R130.2 | Q18.2 | 0.15 | 0.05 | 0 | 2 x 0.25 mm drill, 0 K |
 | DBRrb | Q18.3 | J9.6 | 0.15 | 0.05 | 0 | 1 x 0.25 mm drill, 0 K |
@@ -248,53 +260,57 @@ A path to one pin of several is judged at the whole current. Vias that share a c
 | I_RSOA_S2 | R148.2 | Q22.2 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
 | RSOA | Q22.3 | J8.4 | 0.15 | 0.15 | 0 | 2 x 0.25 mm drill, 0 K |
 | VQA | U3.10 | R58.1 | 0.50 | 0.42 | 1 | none |
-| VQA | U3.10 | R67.1 | 0.50 | 0.42 | 1 | none |
-| VQA | U3.10 | R76.1 | 0.50 | 0.42 | 1 | none |
+| VQA | U3.10 | R67.1 | 0.50 | 0.42 | 1 | 2 x 0.25 mm drill, 1 K |
+| VQA | U3.10 | R76.1 | 0.50 | 0.42 | 1 | 2 x 0.25 mm drill, 1 K |
 | VQA | U3.10 | R85.1 | 0.50 | 0.42 | 1 | none |
-| VQA | U3.10 | R94.1 | 0.50 | 0.42 | 1 | none |
+| VQA | U3.10 | R94.1 | 0.50 | 0.42 | 1 | 2 x 0.25 mm drill, 1 K |
 | VQB | U4.10 | R103.1 | 0.50 | 0.42 | 1 | 4 x 0.40 mm drill, 0 K |
 | VQB | U4.10 | R112.1 | 0.50 | 0.42 | 1 | 4 x 0.40 mm drill, 0 K |
 | VQB | U4.10 | R121.1 | 0.50 | 0.42 | 1 | 4 x 0.40 mm drill, 0 K |
 | VQB | U4.10 | R130.1 | 0.50 | 0.42 | 1 | 4 x 0.40 mm drill, 0 K |
-| VQB | U4.10 | R139.1 | 0.50 | 0.42 | 1 | 6 x 0.40 mm drill, 0 K |
+| VQB | U4.10 | R139.1 | 0.50 | 0.42 | 1 | 3 x 0.40 mm drill, 0 K |
 | VQC | U5.10 | R148.1 | 0.50 | 0.15 | 0 | 2 x 0.40 mm drill, 0 K |
 
 **Current sources.** At up to 151 mA heat does not limit their 0.15 mm tracks (under 1 K). Two other things do:
 
 - Resistance. From the sense resistor through the transistor and the socket to the chip board's bond finger the
-  tracks come to 0.32 to 0.69 Ω, at most 100 mV at full scale (every track of the three nets counted in series,
+  tracks come to 0.32 to 0.74 Ω, at most 100 mV at full scale (every track of the three nets counted in series,
   which is more than the path; vias left out). The check fails above 1.0 Ω, and `spice_check.py` reaches full scale
-  with that 1.0 Ω in series. `GAIN`'s new load track of 77 mm costs it most: 0.66 Ω, was 0.42 Ω.
+  with that 1.0 Ω in series. `GAIN`'s new load track of 77 mm costs it most: 0.66 Ω, was 0.42 Ω, which is 100 mV at its
+  151 mA. Its tap finds no way out of its pad on either layer, so the load's track had to move; that the track is
+  long costs volts the check counts, not accuracy. `PHASEb` reads highest, 0.74 Ω, because the count takes in its
+  new tap track of 15 mm, in which no load current flows.
 - Accuracy. The amplifier makes two points equal in voltage: the reference resistor's pad on the rail and the
   feedback tap. Copper that lies between one of them and the sense resistor's own pad, and carries load current,
   is an error.
   - Sense side. Up to 0.4.0 the feedback was tapped 7 to 25 mm along the track that carries the load current, so
     that copper added to the sense resistor: the set current was low by up to 0.84 % (`RSOA`). Tap and load now
-    leave the sense resistor's pad on tracks of their own: nothing shared on 10 of 11 sources. `PHASEb`'s pad is
-    boxed in and keeps 16 mm, 0.08 %. The check fails above 0.1 %, the sense resistors' tolerance, and where a tap
-    cannot be traced; `PHASEb` passes by 0.02 %.
-  - Rail side, **open on five sources**. The reference resistor hangs on the rail some way from the sense
-    resistor, and the rail between the two carries the other sources' current. The last column is that voltage
-    with every source of the rail at full scale, in % of the source's own full scale: an offset that moves with
-    what the others draw. Six reference resistors now have a track of their own to the sense resistor's pad. Five
-    sit in a chain that feeds other parts and were left: up to 0.16 % (`DBRf`); up to 0.4.0 it was up to 0.21 %
-    (`SOAb`). Reported, not judged; moving these five needs a new placement or a new routing run.
+    leave the sense resistor's pad on tracks of their own on 10 of 11 sources: nothing shared. `PHASEb`'s pad is
+    boxed in; its tap joins the load's track 4.3 mm from the pad, 0.02 %. The check fails above 0.1 %, the sense
+    resistors' tolerance, and where a tap cannot be traced.
+  - Rail side. The reference resistor hung on the rail some way from the sense resistor, and the rail between
+    the two carries the other sources' current. The last column is that voltage with every source of the rail at
+    full scale, in % of the source's own full scale: an offset that moves with what the others draw, so it cannot
+    be calibrated out. Up to 0.4.0 it was up to 0.21 % (`SOAb`). All 11 reference resistors now have a track of
+    their own to the sense resistor's pad and read 0.00 %. At five of them the rail ran through the resistor's
+    pad and was led past it first. The check holds this to 0.1 % as well, either way.
 
   Estimated along track centre lines, vias left out. Bring-up step B10 allows ±2 %.
 
-| Source | Full scale, mA | Sense resistor, ohm | Tracks from there to the chip, ohm (at most 1) | Drop in them at full scale, mV | Load-carrying track inside the sense loop, mm | It adds to the sense resistor, % (at most 0.1) | Rail between reference and sense resistor, % of full scale |
+| Source | Full scale, mA | Sense resistor, ohm | Tracks from there to the chip, ohm (at most 1) | Drop in them at full scale, mV | Load-carrying track inside the sense loop, mm | It adds to the sense resistor, % (at most 0.1) | Rail between reference and sense resistor, % of full scale (at most 0.1 either way) |
 |---|---|---|---|---|---|---|---|
 | GAIN | 151 | 8.25 | 0.66 | 100 | 0.0 | 0.00 | +0.00 |
-| SOA | 151 | 8.25 | 0.65 | 98 | 0.0 | 0.00 | -0.12 |
-| DBRf | 50 | 24.9 | 0.53 | 27 | 0.0 | 0.00 | -0.16 |
-| DBRr | 50 | 24.9 | 0.44 | 22 | 0.0 | 0.00 | +0.02 |
+| SOA | 151 | 8.25 | 0.65 | 98 | 0.0 | 0.00 | +0.00 |
+| DBRf | 50 | 24.9 | 0.57 | 29 | 0.0 | 0.00 | +0.00 |
+| DBRr | 50 | 24.9 | 0.44 | 22 | 0.0 | 0.00 | +0.00 |
 | PHASE | 20 | 61.9 | 0.41 | 8 | 0.0 | 0.00 | +0.00 |
-| GAINb | 151 | 8.25 | 0.41 | 62 | 0.0 | 0.00 | -0.12 |
+| GAINb | 151 | 8.25 | 0.41 | 62 | 0.0 | 0.00 | +0.00 |
 | SOAb | 151 | 8.25 | 0.32 | 48 | 0.0 | 0.00 | +0.00 |
-| DBRfb | 50 | 24.9 | 0.42 | 21 | 0.0 | 0.00 | +0.04 |
+| DBRfb | 50 | 24.9 | 0.46 | 23 | 0.0 | 0.00 | +0.00 |
 | DBRrb | 50 | 24.9 | 0.48 | 24 | 0.0 | 0.00 | +0.00 |
-| PHASEb | 20 | 61.9 | 0.69 | 14 | 16.0 | 0.08 | +0.00 |
+| PHASEb | 20 | 61.9 | 0.74 | 15 | 4.3 | 0.02 | +0.00 |
 | RSOA | 151 | 8.25 | 0.58 | 88 | 0.0 | 0.00 | +0.00 |
+OK supply paths: controller, 15 nets in a supply class, 11 current sources
 
 **Line card and stand-in board.** The same script judges them (`check_supply.py linecard`, `check_supply.py standin`;
 in their builds and in the workflow): 9 and 8 nets in a supply class, by temperature rise at currents from

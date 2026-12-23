@@ -142,7 +142,8 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
   rail's 0.42 A). Further 33 mm of track widened to 0.8 mm and 14 mm to 0.6 mm, 17 narrow pours.
   Inside a net the rule check sees no gap, and the board has such gaps: 220 places where tracks or vias of one
   net on the outer layers lie closer than 0.15 mm without touching, down to a few µm (180 on the board of
-  0.4.0), mostly where two tracks meet at a sharp angle. A fabricator may close them. `check_supply.py`
+  0.4.0), left by the router and by these scripts alike. In the current sources' nets most
+  lie between pieces of one and the same track, or at a pad. A fabricator may close them. `check_supply.py`
   therefore takes copper of one net that is closer than the gap rule as joined, at the point that hurts most:
   the tap's track against the load's, the reference's track and pad against the rest of the rail. The figures
   below are read that way. With that distance at 0.3 mm instead, several sources would fail: the margin is

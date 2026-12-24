@@ -92,7 +92,7 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 | `kisym.py`, `make_schematic.py` | writes the 23-page KiCad schematic and asserts that KiCad's netlist equals `circuit.py` |
 | `make_board.py` | places every part and writes the rules: outline keep-outs, track widths per net |
 | `autoroute.py` | routes with Freerouting, imports the result, widens supply tracks, checks widths and plane connections |
-| `relay.py`, `touchup.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; gives each current source's feedback tap and reference resistor a track of its own to the sense resistor, leads the rail past a reference resistor's pad where it passes through it, widens supply tracks and vias in place; measures the copper from each source to each load of every net in a supply class, estimates its temperature rise and that of the vias in the path, and judges the current sources' tracks by resistance, and their taps and rails by the copper they share with a load |
+| `relay.py`, `touchup.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; gives each current source's feedback tap and reference resistor a track of its own to the sense resistor, leads the rail past a reference resistor's pad where it passes through it, gives the cooler driver's two sense pins tracks of their own to the sense resistor's pads, widens supply tracks and vias in place; measures the copper from each source to each load of every net in a supply class, estimates its temperature rise and that of the vias in the path, and judges the current sources' tracks by resistance, and their taps and rails by the copper they share with a load |
 | `controller.kicad_sch`, `sheets/`, `drawings/schematic.pdf`, `erc.rpt` | schematic, 0 electrical rule violations |
 | `controller.kicad_pcb`, `drc.rpt` | the routed board and KiCad's rule check report |
 | `drawings/placement.pdf`, `drawings/render_top.png`, `drawings/render_bottom.png` | placement drawing and renders |
@@ -133,13 +133,15 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
   reference resistor's pad on its way to other parts, a track to the sense resistor alone changes nothing: the
   rail is first led past the pad, as wide as it was, and the pad then hangs on its own track only. Nothing is cut
   unless a way is found, and if the rule check objects to what one of these jobs laid, the step is done again
-  without that job. The script then widens the cooler's switch and sense nets and the 6.5 V converter's switch
+  without that job. The cooler driver's two sense pins are treated like a reference resistor: each gets a thin
+  track of its own to its pad of the 50 mΩ sense resistor, and no pour is laid over that track. The script then widens the cooler's switch and sense nets and the 6.5 V converter's switch
   node to 0.8 mm in place as far as the rule check allows, lays a narrow pour over what is still thinner, and
   drills the 12 V input's single via 0.6 mm. On the committed board, sense side: 7 sources by a new tap track to
   the pad, `PHASEb` by a tap that joins the load's track 4.3 mm from the pad, 3 by a new load track of 0.15 mm
   (the longest, `GAIN`'s, is 77 mm through 6 vias). Rail side: all 11 reference resistors, 5 of them with the rail
   led past the pad on 8 to 24 mm of new 0.5 mm track, two of these through two vias of 0.25 mm drill (1 K at the
-  rail's 0.42 A). Further 33 mm of track widened to 0.8 mm and 14 mm to 0.6 mm, 17 narrow pours.
+  rail's 0.42 A). Cooler: both sense pins, on 7.9 and 3.5 mm of new track. Further 33 mm of track widened to
+  0.8 mm and 14 mm to 0.6 mm, 15 narrow pours.
   Inside a net the rule check sees no gap, and the board has such gaps: 220 places where tracks or vias of one
   net on the outer layers lie closer than 0.15 mm without touching, down to a few µm (180 on the board of
   0.4.0), left by the router and by these scripts alike. In the current sources' nets most
@@ -149,10 +151,15 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
   below are read that way. With that distance at 0.3 mm instead, several sources would fail: the margin is
   the gap rule, not more.
   The committed board is the routing run of 2026-12-14 with this script applied to it, not a new run. A new run
-  ends with the script (`autoroute.py`): one such run was made on a copy with this version of it. Its current
-  sources passed (sense side 11 of 11; rail side 7 of 11 on their own track, the other four within +0.07 and
-  -0.06 %) and the rule check was at zero. Its supply check failed on another point: `TEC_CS` came out 0.60 mm
-  wide where 0.8 mm is asked. Every run is a different board; that one would have to be repeated.
+  ends with the script (`autoroute.py`). Two such runs were made on copies. Both ended with the rule check at
+  zero, and neither gave a board that passes the supply check. The first, before the cooler's sense pins were in
+  the script: the current sources passed (sense side 11 of 11; rail side 7 of 11 on their own track, the other
+  four within +0.07 and -0.06 %), but `TEC_CS` came out 0.60 mm wide where 0.8 mm is asked. The second, with the
+  script as it is: `TEC_CS` 0.80 mm and both sense pins on tracks of their own with nothing shared, but one
+  stretch of the rail `VQB` stayed 0.15 mm wide where 0.5 mm is asked (the router laid it at that width),
+  `DBRr`'s tap joins the load's track where that adds 0.19 %, and `DBRf`'s rail reads -0.11 % (0.1 % allowed
+  each). Every run is a different board: the check stops those that do not pass, and a run is repeated until
+  one does. That has not happened yet.
 - By default the router necks a track down to 75 % of its width at a fine-pitch pin: 0.11 mm here, under
   the 0.15 mm minimum. Brought up to the minimum afterwards, such exits ended 0.12 to 0.13 mm from the
   neighbouring pin (four rev B runs in a row, one to four places each). `autoroute.py` now sets the
@@ -343,13 +350,17 @@ in their builds and in the workflow): 9 and 8 nets in a supply class, by tempera
 - The warmest track is the 12 V input, 12 K at 2.2 A by the estimate; the warmest via the single one on that input,
   9 K at 0.6 mm drill (17 K at 0.4 mm up to 0.4.0). `TEC_CS`, `TEC_LX1` and the 6.5 V converter's switch node were at
   11 K up to 0.4.0 and are at 5 K. The cooler's working points in the thermal simulation are between 0.21 A and 0.98 A.
-- **Open:** the driver sets the cooler's current as the voltage between its pins `OS1` and `CS` over the 50 mΩ
-  sense resistor, and both pins tap their nets some way from the resistor's pads: 7.0 mm and 5.9 mm of track that
-  carry the cooler's current lie in between, about 4.3 and 3.6 mΩ, 16 % on top of the resistor (tracks only,
-  pours left out, so an upper bound; 21 % on the board of 0.4.0, before the tracks were widened). The cooler's
-  current, its limit and its reading are scaled by that: a true 1.3 A reads as 1.5 A, and the limit acts there.
-  The temperature loop still settles. No check measures this. A trial on a copy gave both pins a track of their
-  own to the resistor's pads with `touchup.py` and passed every check; it is not applied.
+- The driver sets the cooler's current as the voltage between its pins `OS1` and `CS` over the 50 mΩ sense
+  resistor, so copper that carries the cooler's current between a pin's tap and the resistor's pad counts as
+  sense resistor. Each pin has a track of its own to its pad of the resistor, 0.15 mm wide. No pour lies on these
+  tracks and no other copper of the two nets comes closer to them or to the pins than 0.15 mm, so nothing is
+  shared. Up to this change 4.3 and 3.6 mΩ of track lay in between: 16 % on top of the resistor counted along
+  tracks (21 % on the board of 0.4.0), and up to 24 % with pours and close copper of the same net taken as
+  joined. An earlier note here called the track figure an upper bound; with pours it was more. Two vias lay
+  in that stretch as well and are in neither figure. The cooler's current, its limit and its reading were scaled
+  by that: a true 1.2 to 1.3 A read as 1.5 A, and the limit acted there.
+  **Open:** `check_supply.py` has no row for the sense pins. They were measured with a script that is not in
+  the repository, so a new routing run is not judged on this point.
 - The cooler's 1.5 A passes single vias in series, not pairs: two on `TEC_CS` and two on `TEC-`, 7 K each
   by the estimate. One open via opens the path.
 - The whole 12 V input passes one via, 0.4 mm drill: 17 K at the 2.2 A estimated for this board with the

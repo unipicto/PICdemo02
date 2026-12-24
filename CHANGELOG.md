@@ -17,7 +17,8 @@ firmware changed. Nothing was built or measured.
   source it gives the feedback tap, and the reference resistor on the rail side, a track of its own to the sense
   resistor's pad. A tap that finds no way there may join the load's track close to the pad; failing that the
   load's track is laid anew. Where the rail passes through a reference resistor's pad, the rail is led past the
-  pad first. The script also widens supply tracks in place, drills vias larger and lays narrow pours over what is
+  pad first. The cooler driver's two sense pins are treated like a reference resistor, and their tracks get no
+  pour. The script also widens supply tracks in place, drills vias larger and lays narrow pours over what is
   still thin. KiCad's rule check judges every step, a change it objects to is stepped back, and the board file is
   put back if a finding remains that is not from the script.
 - `controller/check_supply.py` judges the feedback tap and the rail: it fails where copper shared with a load adds
@@ -37,7 +38,8 @@ firmware changed. Nothing was built or measured.
   check reports that, and `touchup.py` then stops. Seen on a routing run of PICdemo01's controller, which shares
   the script; no committed board has such a via. Tried on that run's routing, rebuilt from the router's
   session file: the released script lays the two vias again, the corrected one lays one and leaves nothing
-  unconnected. Not tried by a new routing run.
+  unconnected. One new routing run of this controller with the corrected script ended with the rule check at
+  zero; whether two re-laid stretches met in that run was not looked at.
 
 ### Changed
 
@@ -53,6 +55,13 @@ firmware changed. Nothing was built or measured.
 - Controller, cooler and converters: `TEC_LX1`, `TEC_LX2`, `TEC_CS` and the 6.5 V converter's switch node read
   0.80 mm and 5 K (were 0.50 to 0.60 mm, 8 to 11 K). The 12 V input's single via is of 0.6 mm drill, 9 K (was
   0.4 mm, 17 K). The check requires 0.8 mm on the four nets.
+- Controller, cooler current: the driver reads the cooler's current across a 50 mohm resistor, between its pins
+  `CS` and `OS1`. Each pin has a track of its own to its pad of the resistor, with no pour on it and no other
+  copper of its net within 0.15 mm. Before, both pins tapped their nets some way from the pads, with 4.3 and
+  3.6 mohm of track that carries the cooler's current in between: 16 % on top of the resistor counted along
+  tracks (21 % on the board of 0.4.0), up to 24 % with pours and close copper taken as joined. The cooler's
+  current, its limit and its reading were scaled by that: a true 1.2 to 1.3 A read as 1.5 A, and the limit acted there.
+  The narrow pours over thin stretches are 15 (were 17).
 - Line card: the converter's switch node reads 0.80 mm and 6 K, its two vias of 0.40 mm drill 8 K (were 0.60 mm,
   9 K and 13 K); its row requires the class width of 0.8 mm again. The 2.5 V rail's narrowest stretch is 0.20 mm
   (was 0.15 mm).
@@ -61,22 +70,19 @@ firmware changed. Nothing was built or measured.
 
 ### Open
 
-- The cooler driver reads the cooler's current across a 50 mohm resistor, between its pins `CS` and `OS1`, and
-  both pins tap their nets some way from the resistor's pads: 7.0 mm and 5.9 mm of track that carry the cooler's
-  current lie in between, about 4.3 and 3.6 mohm, 16 % on top of the resistor (21 % on the board of 0.4.0, before
-  the tracks were widened; tracks only, pours left out, so an upper bound). The cooler's current, its limit and
-  its reading are scaled by that: a true 1.3 A reads as 1.5 A, and the limit acts there; the temperature loop
-  still settles. Not touched and not checked. A trial on a
-  copy gave both pins a track of their own with the same script and passed every check.
 - The rule check holds the 0.15 mm gap between nets only. Inside a net the board has 220 closer places (180 on
-  the board of 0.4.0). The supply check counts them as joined for the current sources; for the cooler's sense
-  pins nothing does.
+  the board of 0.4.0). The supply check counts them as joined for the current sources. For the cooler's sense
+  pins no check does: they were measured with a script that is not in the repository (nothing shared, nothing
+  closer than 0.15 mm), so a new routing run is not judged on this point.
 - The stand-in board's via on `TEC-` stays at 0.25 mm drill, 15 K at 1.5 A; the line card's 2.5 V rail stays under
   its 0.5 mm class at three fine-pitch pins (1 K at 0.2 A).
-- The controller's routing chain was run once end to end with this version of `touchup.py`, on a copy. The
-  current sources pass on both sides, also read again with the final check, and the rule check was at zero;
-  the supply check failed on `TEC_CS`, 0.60 mm wide where 0.8 mm is asked. A run is a different board every
-  time and that one would be repeated: the chain has not yet been shown to give a board that passes.
+- The controller's routing chain was run twice end to end on copies. Both runs ended with the rule check at
+  zero, and neither gave a board that passes the supply check. First run, before the cooler's sense pins were
+  in `touchup.py`: the current sources passed, `TEC_CS` came out 0.60 mm wide where 0.8 mm is asked. Second
+  run, with both scripts as they are: `TEC_CS` 0.80 mm and both sense pins on tracks of their own, but a
+  stretch of the rail `VQB` stayed 0.15 mm wide where 0.5 mm is asked, one tap adds 0.19 % and one rail reads
+  -0.11 % (0.1 % allowed). A run is a different board every time: the chain has not yet been shown to give a
+  board that passes.
   The line card's and the stand-in board's chains passed with the version before and were not run again; the
   script leaves both committed boards as they are.
 - The pictures and the video under `images/` were not rendered again; they show the boards before this change.

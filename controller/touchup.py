@@ -21,6 +21,7 @@ a millimetre at a pad anew).
 3. Vias of the nets in `vias` are drilled larger, as far as the rules allow.
 4. Pours (where `pour` is set). A stretch still thinner than asked gets a narrow copper pour, POUR to each side and
    above every other pour: narrow, so that it only widens the gap the track already cuts through a pour of another net.
+   A sense pin's own track gets none: a pour would join it to the current's path again.
 KiCad's rule check is the judge: a change it objects to is stepped back (in 1., the whole step is done again without
 the job it objects to), and on a finding that is not from a change of this script the board file is put back as it was. check_supply.py measures what came out.
 """
@@ -38,7 +39,7 @@ import numpy as np
 import pcbnew
 
 BOARDS = {   # file, widen {net: mm}, vias {net: drill mm}, pour, taps, sense pins ((net, resistor's pad, pin), ...)
-    "controller": ("controller.kicad_pcb", {"TEC_CS": 0.8, "TEC_LX1": 0.8, "TEC_LX2": 0.8, "V6_SW": 0.8}, {"VIN_RAW": 0.6}, True, True, ()),
+    "controller": ("controller.kicad_pcb", {"TEC_CS": 0.8, "TEC_LX1": 0.8, "TEC_LX2": 0.8, "V6_SW": 0.8}, {"VIN_RAW": 0.6}, True, True, (("TEC_CS", "R168.1", "U33.16"), ("TEC+", "R168.2", "U33.15"))),
     # no pours on the line card: copper beside a 10 Gb/s line changes its impedance
     "linecard": ("../linecard/linecard.kicad_pcb", {"+2V5": 0.5}, {"V3_SW": 0.4}, False, False, ()),
     "standin": ("../standin/standin.kicad_pcb", {}, {"TEC+": 0.4, "TEC-": 0.4}, False, False, ()),
@@ -473,6 +474,7 @@ if TAPS:
     board = pcbnew.LoadBoard(PCB)
 
 # --- 2. wider tracks, 3. larger vias: each as far as the rule check allows -----------------------------------------
+pins_own = lambda t: mm(t.GetWidth()) < TAP + 1e-6 and leaf(t.GetNetname()) in [p[0] for p in PINS]      # a sense pin's own track stays thin and bare
 todo = {}                                                 # uuid -> [object, sizes still to try, size it had]
 for t in board.GetTracks():
     net = leaf(t.GetNetname())
@@ -480,7 +482,7 @@ for t in board.GetTracks():
         steps = [s for s in VIAS if mm(t.GetDrill()) + 1e-6 < s[1] <= DRILLS[net] + 1e-6]
         if steps:
             todo[uid(t)] = [t, steps, (mm(t.GetWidth(F)), mm(t.GetDrill()))]
-    elif t.Type() == pcbnew.PCB_TRACE_T and net in WIDEN and not (mm(t.GetWidth()) < TAP + 1e-6 and net in [p[0] for p in PINS]):       # a sense pin's own track stays thin
+    elif t.Type() == pcbnew.PCB_TRACE_T and net in WIDEN and not pins_own(t):
         steps = [w for w in WIDTHS if mm(t.GetWidth()) + 1e-6 < w <= WIDEN[net] + 1e-6]
         if steps:
             todo[uid(t)] = [t, steps, mm(t.GetWidth())]
@@ -521,7 +523,7 @@ report += ["%s %s: %s" % (k[0], k[1], "%d" % v if k[2] else "%.1f mm of track" %
 if POURS:
     boxes = []                                            # [net code, layer, box]: one narrow pour per piece of track
     for t in board.GetTracks():
-        if t.Type() == pcbnew.PCB_TRACE_T and leaf(t.GetNetname()) in WIDEN and mm(t.GetWidth()) < WIDEN[leaf(t.GetNetname())] - 1e-6:
+        if t.Type() == pcbnew.PCB_TRACE_T and leaf(t.GetNetname()) in WIDEN and mm(t.GetWidth()) < WIDEN[leaf(t.GetNetname())] - 1e-6 and not pins_own(t):
             q = t.GetBoundingBox()
             q.Inflate(FromMM(POUR))
             boxes.append([t.GetNetCode(), t.GetLayer(), q])

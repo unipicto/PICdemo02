@@ -33,6 +33,10 @@ firmware changed. Nothing was built or measured.
   before the cooler change fails on both pins and on nothing else; of the two new routings named under Open,
   the first fails on both pins and the second, touched up with the pins in the script, passes on both. The
   line card and the stand-in board have no such resistor and no such row.
+  Every run also tries the row itself: on each pin that passes, a track to another pad of the net, a loose stub
+  0.1 mm beside the pin's track and a pour over it are put on the board in memory, one at a time, and the run
+  stops unless each is found. With the pour test, the close-copper test or the walk over pads taken out of the
+  script, it stops.
 - `EXPORT=1 ./build.sh controller` writes the controller's fabrication files from the board as it is. The supply
   check and the fit check now run in every controller build from one place.
 
@@ -80,8 +84,8 @@ firmware changed. Nothing was built or measured.
 - The rule check holds the 0.15 mm gap between nets only. Inside a net the board has 220 closer places (180 on
   the board of 0.4.0). The supply check counts them as joined for the current sources and for the cooler's
   sense pins.
-- The row for the cooler's sense pins has no negative test in the build or the workflow: that it fails on a
-  faulty board was shown by hand on two earlier boards (see Added), and `--drop VNEG` does not reach it.
+- The self-check of the sense-pin row places its faults itself. The earlier boards that had the fault were run
+  by hand (see Added) and are in no test.
 - The stand-in board's via on `TEC-` stays at 0.25 mm drill, 15 K at 1.5 A; the line card's 2.5 V rail stays under
   its 0.5 mm class at three fine-pitch pins (1 K at 0.2 A).
 - The controller's routing chain was run twice end to end on copies. Both runs ended with the rule check at

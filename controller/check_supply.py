@@ -39,7 +39,9 @@ Sense pins: an IC pin on either net of a sense resistor whose value is given in 
 must reach the resistor's pad on copper of its own, or copper that carries the load adds to the resistor. The pins
 are found on the board by that value. With the resistor's pad taken away, the pin's copper has to be an island: no
 other pad on it, and no other copper of the net, pours included, closer than BRIDGE. Within BRIDGE of the resistor's
-pad nothing is judged: there copper counts as the pad.
+pad nothing is judged: there copper counts as the pad. Every run also tries the row on each pin that passes: a track
+from the pin to another pad of the net, a loose stub beside the pin's track and a pour over it, each put on the board
+in memory only and one at a time, must each be found by name, and the row must read clean again without them.
 
 Prints the tables; exits 1 if a supply-class net has no row, if a path is below its width, if its track or one of
 those vias warms by more than RISE, if a source's tracks come to more than TRACK_OHM, if its tap or its rail adds more
@@ -326,7 +328,7 @@ def rail_offset(s, all_sources):
 
 
 def alone(pin, star):
-    """A sense pin's copper up to the sense resistor's pad: (mm of track, what else it meets). With that pad and the
+    """A sense pin's copper up to the sense resistor's pad: (mm of track, what else it meets, its tracks). With that pad and the
     track ends on it taken away, the pin's copper must be an island: no other pad on it, and no other copper of the
     net, pours included, closer than BRIDGE. Within BRIDGE of the resistor's pad nothing is judged."""
     net = pad_of[pin].GetNetname()
@@ -365,7 +367,41 @@ def alone(pin, star):
             hits.setdefault("a track, via or pad of the net", (x, y))
         if any(l == on and poly.Collide(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)), pcbnew.FromMM(half + BRIDGE)) for on, poly in pours):
             hits.setdefault("a pour of the net", (x, y))
-    return sum(hop[0] for _, _, hop in own), met + ["%s closer than %g mm at (%.2f, %.2f)" % (what, BRIDGE, x, y) for what, (x, y) in sorted(hits.items())]
+    return sum(hop[0] for _, _, hop in own), met + ["%s closer than %g mm at (%.2f, %.2f)" % (what, BRIDGE, x, y) for what, (x, y) in sorted(hits.items())], own
+
+
+def tried(pin, star, own):
+    """Self-check of alone() on a pin that passes: three faults, put on the board in memory only and one at a time, must
+    each be found by name, and the pin must read clean again once the fault is off. A track from the pin to another pad
+    of the net; a loose stub of the net 0.1 mm beside the pin's track; a pour of the net over that track. Stub and pour
+    sit at the middle of the piece of the pin's track that lies furthest from both pads: at the resistor's pad nothing
+    is judged, and a stub at the pin's pad would lie on it and be the pin's copper."""
+    net, layers = pad_of[pin].GetNet(), boxed(pin)[4]
+    clear = lambda e: min(math.hypot(max(b[0] - (e[0][0] + e[1][0]) / 2, 0, (e[0][0] + e[1][0]) / 2 - b[2]), max(b[1] - (e[0][1] + e[1][1]) / 2, 0, (e[0][1] + e[1][1]) / 2 - b[3]))
+                          for b in (boxed(star), boxed(pin)))
+    u, v, hop = max((e for e in own if e[2][0]), key=clear)
+    x, y, layer, dx, dy = (u[0] + v[0]) / 2, (u[1] + v[1]) / 2, u[2], (v[0] - u[0]) / hop[0], (v[1] - u[1]) / hop[0]
+    assert clear((u, v)) - hop[2] / 2 > 0.5, pin + ": its track is too short for the self-check: every piece lies within 0.5 mm of a pad"
+    at = lambda x, y: pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y))
+    other = next(k for k, p in sorted(pad_of.items()) if p.GetNetname() == net.GetNetname() and k not in (pin, star) and (p.HasHole() or layers & set(boxed(k)[4])))
+
+    def track(a, b, on):
+        t = pcbnew.PCB_TRACK(board)
+        t.SetStart(a); t.SetEnd(b); t.SetWidth(pcbnew.FromMM(0.15)); t.SetLayer(on); t.SetNet(net)
+        return t
+    sx, sy = x + dy * (hop[2] / 2 + 0.075 + 0.1), y - dx * (hop[2] / 2 + 0.075 + 0.1)      # the stub's centre line: 0.1 mm of gap to the pin's track
+    pour = pcbnew.ZONE(board)
+    pour.SetLayer(layer); pour.SetNet(net)
+    pour.AddPolygon(pcbnew.VECTOR_VECTOR2I([at(x - 0.2, y - 0.2), at(x + 0.2, y - 0.2), at(x + 0.2, y + 0.2), at(x - 0.2, y + 0.2)]))
+    pour.SetFilledPolysList(layer, pour.Outline())
+    for item, said, only in ((track(pad_of[pin].GetPosition(), pad_of[other].GetPosition(), min(layers)), "pad %s hangs on it" % other, False),
+                             (track(at(sx - dx * 0.25, sy - dy * 0.25), at(sx + dx * 0.25, sy + dy * 0.25), layer), "a track, via or pad of the net closer", True),
+                             (pour, "a pour of the net closer", True)):
+        board.Add(item)
+        met = alone(pin, star)[1]
+        board.Remove(item)
+        assert any(m.startswith(said) for m in met) and (len(met) == 1 or not only), "%s: with '%s' put on its copper the sense-pin row reads %s" % (pin, said, met or "nothing")
+        assert not alone(pin, star)[1], pin + ": the sense-pin row does not read clean again after its self-check"
 
 
 def rise(amps, area):
@@ -576,10 +612,14 @@ if SOURCES:
 if PINS:
     print("\n| Sense pin | Net | Sense resistor's pad | Track on the pin's side of that pad, mm | What else that copper meets (nothing allowed closer than %g mm) |\n|---|---|---|---|---|" % BRIDGE)
     for pin, star in PINS:
-        length, met = alone(pin, star)
+        length, met, own = alone(pin, star)
         print("| %s | %s | %s | %.1f | %s |" % (pin, leaf(pad_of[pin].GetNetname()), star, length, "; ".join(met) or "nothing"))
         if met:
             bad.append("%s: its copper to %s is not its own: %s" % (pin, star, "; ".join(met)))
+        else:
+            tried(pin, star, own)                         # after the real row: the tables above are not touched by it
+    print("Self-check of that row: on %d of %d pins a track to another pad, a loose stub and a pour, put on the pin's copper in memory, were each found"
+          % (len(PINS) - len([b for b in bad if "is not its own" in b]), len(PINS)))
 if bad:
     sys.exit("%s: supply paths too thin, too warm (limit %d K) or too long: " % (WHICH, RISE) + "; ".join(bad))
 print("OK supply paths: %s, %d nets in a supply class, %d current sources, %d sense pins" % (WHICH, len(need_row), len(SOURCES), len(PINS)))

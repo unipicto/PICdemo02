@@ -35,9 +35,15 @@ gives each reference resistor its own track, and leads the rail past its pad whe
 Copper of one net that comes closer than BRIDGE without touching counts as joined, at the point that hurts most, for
 the tap and for the reference: the rule check holds the gap between nets only, and a fabricator may close it.
 
+Sense pins: an IC pin on either net of a sense resistor whose value is given in milliohms (the cooler driver's two)
+must reach the resistor's pad on copper of its own, or copper that carries the load adds to the resistor. The pins
+are found on the board by that value. With the resistor's pad taken away, the pin's copper has to be an island: no
+other pad on it, and no other copper of the net, pours included, closer than BRIDGE. Within BRIDGE of the resistor's
+pad nothing is judged: there copper counts as the pad.
+
 Prints the tables; exits 1 if a supply-class net has no row, if a path is below its width, if its track or one of
-those vias warms by more than RISE, if a source's tracks come to more than TRACK_OHM, or its tap or its rail adds more
-than TAP_PCT.
+those vias warms by more than RISE, if a source's tracks come to more than TRACK_OHM, if its tap or its rail adds more
+than TAP_PCT, or if a sense pin's copper is not its own.
 """
 import collections
 import fnmatch
@@ -155,6 +161,13 @@ def sources():
                           next(k for k in load if k.split(".")[0] == fet.split(".")[0]), next(k for k in load if k[0] == "J"),
                           leaf(pad_of[far(sense)].GetNetname())))
     return out
+
+
+def sense_pins():
+    """The pins that read a sense resistor given in milliohms, as the board has them: (pin, the resistor's pad) for
+    every IC pin on either net of such a resistor."""
+    return [(u, k) for k, p in sorted(pad_of.items()) if k[0] == "R" and re.match(r"[\d.]+m\b", p.GetParentFootprint().GetValue())
+            for u, q in sorted(pad_of.items()) if u[0] == "U" and q.GetNetname() == p.GetNetname()]
 
 
 def mesh(net, keys):
@@ -312,6 +325,49 @@ def rail_offset(s, all_sources):
     return worst
 
 
+def alone(pin, star):
+    """A sense pin's copper up to the sense resistor's pad: (mm of track, what else it meets). With that pad and the
+    track ends on it taken away, the pin's copper must be an island: no other pad on it, and no other copper of the
+    net, pours included, closer than BRIDGE. Within BRIDGE of the resistor's pad nothing is judged."""
+    net = pad_of[pin].GetNetname()
+    every = [k for k, p in pad_of.items() if p.GetNetname() == net]
+    edges = mesh(net, every)
+    ends = {n for n, _ in edges[star]}                    # track ends on the resistor's pad: the island stops there
+    island, stack = {pin}, [pin]
+    while stack:
+        for v, _ in edges[stack.pop()]:
+            if v != star and v not in ends and v not in island:
+                island.add(v); stack.append(v)
+    met = ["pad %s hangs on it" % k for k in sorted(k for k in island if isinstance(k, str) and k != pin)]
+    if not any(v in ends for u in island for v, _ in edges[u]):
+        met.append("no track from it reaches %s" % star)
+    own, other, seen = [], [boxed(k) for k in every if k not in island and k != star], set()
+    for u in list(edges):
+        for v, hop in edges[u]:
+            # a track with both ends on the resistor's pad is the pad
+            if not (isinstance(u, str) or isinstance(v, str) or frozenset((u, v)) in seen or (u in ends and v in ends)):
+                seen.add(frozenset((u, v)))
+                if u in island or v in island:
+                    own.append((u, v, hop))
+                else:
+                    other.append((u[0], u[1], v[0], v[1], {u[2], v[2]}, hop[2]))
+    zones = [z for z in board.Zones() if z.GetNetname() == net and not z.GetIsRuleArea()]
+    assert not any(z.IsOnLayer(l) for z in zones for l in (pcbnew.In1_Cu, pcbnew.In2_Cu)), leaf(net) + ": an inner pour on a sense pin's net, which is not judged here"
+    pours = [(l, z.GetFilledPolysList(l)) for z in zones for l in LAYERS if z.IsOnLayer(l)]
+    pad, mine, hits = boxed(star), boxed(pin), {}
+    points = [(min(mine[0] + i * G, mine[2]), min(mine[1] + j * G, mine[3]), l, 0.0) for l in mine[4]
+              for i in range(int((mine[2] - mine[0]) / G) + 2) for j in range(int((mine[3] - mine[1]) / G) + 2)]
+    points += [(x, y, l, hop[2] / 2) for u, v, hop in own for _, x, y, l in along(u, v, hop)]
+    for x, y, l, half in points:
+        if l in pad[4] and math.hypot(max(pad[0] - x, 0, x - pad[2]), max(pad[1] - y, 0, y - pad[3])) - half < BRIDGE:
+            continue                                      # at the resistor's pad: the meeting point asked for
+        if close(x, y, l, half, other):
+            hits.setdefault("a track, via or pad of the net", (x, y))
+        if any(l == on and poly.Collide(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)), pcbnew.FromMM(half + BRIDGE)) for on, poly in pours):
+            hits.setdefault("a pour of the net", (x, y))
+    return sum(hop[0] for _, _, hop in own), met + ["%s closer than %g mm at (%.2f, %.2f)" % (what, BRIDGE, x, y) for what, (x, y) in sorted(hits.items())]
+
+
 def rise(amps, area):
     """Temperature rise in K of an outer-layer conductor with this cross-section in mm2 (IPC-2221)."""
     return (amps / (0.048 * (area / 0.00064516) ** 0.725)) ** (1 / 0.44)
@@ -456,6 +512,8 @@ def joined(short, source, loads, width, without=None):
 need_row = classed()
 SOURCES = sources()
 assert SOURCES or WHICH != "controller", "no current source found on the controller: their sense nets are named I_<name>_S2"
+PINS = sense_pins()
+assert PINS or WHICH != "controller", "no sense pin found on the controller: the cooler's sense resistor has its value in milliohms"
 for s in SOURCES:                                         # sense resistor to transistor, transistor to socket
     PATHS += [(leaf(s.net), s.sense, (s.fet,), None, s.amps), (s.name, s.drain, (s.socket,), None, s.amps)]
 for rail in sorted({s.rail for s in SOURCES}):            # each rail to its sense resistors, at all its sources' full scale
@@ -515,6 +573,13 @@ if SOURCES:
             bad.append("%s: the rail between its reference and its sense resistor %s, at most %g %% either way" % (s.name, "cannot be traced" if rail is None else "moves it by %+.2f %% of full scale" % (100 * rail / (s.amps * s.ohm)), TAP_PCT))
         if sum(parts) > TRACK_OHM:
             bad.append("%s: %.2f ohm of track between its sense resistor and the chip, at most %g" % (s.name, sum(parts), TRACK_OHM))
+if PINS:
+    print("\n| Sense pin | Net | Sense resistor's pad | Track on the pin's side of that pad, mm | What else that copper meets (nothing allowed closer than %g mm) |\n|---|---|---|---|---|" % BRIDGE)
+    for pin, star in PINS:
+        length, met = alone(pin, star)
+        print("| %s | %s | %s | %.1f | %s |" % (pin, leaf(pad_of[pin].GetNetname()), star, length, "; ".join(met) or "nothing"))
+        if met:
+            bad.append("%s: its copper to %s is not its own: %s" % (pin, star, "; ".join(met)))
 if bad:
     sys.exit("%s: supply paths too thin, too warm (limit %d K) or too long: " % (WHICH, RISE) + "; ".join(bad))
-print("OK supply paths: %s, %d nets in a supply class, %d current sources" % (WHICH, len(need_row), len(SOURCES)))
+print("OK supply paths: %s, %d nets in a supply class, %d current sources, %d sense pins" % (WHICH, len(need_row), len(SOURCES), len(PINS)))

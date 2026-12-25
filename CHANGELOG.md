@@ -26,6 +26,12 @@ firmware changed. Nothing was built or measured.
   the rail's side, or where either cannot be traced. On the board of 0.4.0 it finds 9 taps and 5 rails.
   Copper of one net that lies closer than the 0.15 mm gap rule without touching counts as joined, at the point
   that hurts most: the rule check holds that gap between nets only, and a fabricator may close it.
+- `controller/check_supply.py` judges the cooler driver's two sense pins. It finds them on the board, as the IC
+  pins on either net of a resistor whose value is given in milliohms. With the resistor's pad taken away, a pin's
+  copper must hold no other pad, and no other copper of its net, pours included, may lie within 0.15 mm of it;
+  a pin with no track to the pad fails too. Both pins pass on the committed board. Tried by hand on the board
+  before the cooler change: it fails on both pins and on nothing else. The line card and the stand-in board
+  have no such resistor and no such row.
 - `EXPORT=1 ./build.sh controller` writes the controller's fabrication files from the board as it is. The supply
   check and the fit check now run in every controller build from one place.
 
@@ -71,9 +77,11 @@ firmware changed. Nothing was built or measured.
 ### Open
 
 - The rule check holds the 0.15 mm gap between nets only. Inside a net the board has 220 closer places (180 on
-  the board of 0.4.0). The supply check counts them as joined for the current sources. For the cooler's sense
-  pins no check does: they were measured with a script that is not in the repository (nothing shared, nothing
-  closer than 0.15 mm), so a new routing run is not judged on this point.
+  the board of 0.4.0). The supply check counts them as joined for the current sources and for the cooler's
+  sense pins.
+- The row for the cooler's sense pins has no negative test in the build or the workflow: that it fails on a
+  faulty board was shown by hand on the board before the cooler change (see Added), and `--drop VNEG` does not
+  reach it.
 - The stand-in board's via on `TEC-` stays at 0.25 mm drill, 15 K at 1.5 A; the line card's 2.5 V rail stays under
   its 0.5 mm class at three fine-pitch pins (1 K at 0.2 A).
 - The controller's routing chain was run twice end to end on copies. Both runs ended with the rule check at

@@ -92,7 +92,7 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
 | `kisym.py`, `make_schematic.py` | writes the 23-page KiCad schematic and asserts that KiCad's netlist equals `circuit.py` |
 | `make_board.py` | places every part and writes the rules: outline keep-outs, track widths per net |
 | `autoroute.py` | routes with Freerouting, imports the result, widens supply tracks, checks widths and plane connections |
-| `relay.py`, `touchup.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; gives each current source's feedback tap and reference resistor a track of its own to the sense resistor, leads the rail past a reference resistor's pad where it passes through it, gives the cooler driver's two sense pins tracks of their own to the sense resistor's pads, widens supply tracks and vias in place; measures the copper from each source to each load of every net in a supply class, estimates its temperature rise and that of the vias in the path, and judges the current sources' tracks by resistance, and their taps and rails by the copper they share with a load |
+| `relay.py`, `touchup.py`, `check_supply.py` | re-lays and pours the thin stretches of the high-current nets; gives each current source's feedback tap and reference resistor a track of its own to the sense resistor, leads the rail past a reference resistor's pad where it passes through it, gives the cooler driver's two sense pins tracks of their own to the sense resistor's pads, widens supply tracks and vias in place; measures the copper from each source to each load of every net in a supply class, estimates its temperature rise and that of the vias in the path, and judges the current sources' tracks by resistance, their taps and rails by the copper they share with a load, and the cooler driver's two sense pins by what else their copper meets |
 | `controller.kicad_sch`, `sheets/`, `drawings/schematic.pdf`, `erc.rpt` | schematic, 0 electrical rule violations |
 | `controller.kicad_pcb`, `drc.rpt` | the routed board and KiCad's rule check report |
 | `drawings/placement.pdf`, `drawings/render_top.png`, `drawings/render_bottom.png` | placement drawing and renders |
@@ -207,7 +207,9 @@ this board, needs a row in the script or a stated reason, or the check fails. It
 no net and on a project file that names no supply class. Up to 0.3.1 the rows were a list kept by hand: `VQB`, `VQC`
 and `VNEG` were never measured, and `VQA` was measured to the amplifiers' supply pins, not to the sense resistors
 that carry its current. The 11 current sources are in no class: the script finds them on the board by their sense
-nets and judges them as well. `check_supply.py controller --drop VNEG` must fail, and the workflow runs it.
+nets and judges them as well. It finds the cooler driver's two sense pins too, as the IC pins on either net of a
+resistor whose value is given in milliohms. `check_supply.py controller --drop VNEG` must fail, and the workflow
+runs it.
 
 The script holds a worst-case current for every judged path
 and from it estimates two temperature rises (IPC-2221, outer layer): of the track at the measured width,
@@ -323,7 +325,12 @@ A path to one pin of several is judged at the whole current. Vias that share a c
 | DBRrb | 50 | 24.9 | 0.48 | 24 | 0.0 | 0.00 | +0.00 |
 | PHASEb | 20 | 61.9 | 0.74 | 15 | 4.6 | 0.02 | +0.00 |
 | RSOA | 151 | 8.25 | 0.58 | 88 | 0.0 | 0.00 | +0.00 |
-OK supply paths: controller, 15 nets in a supply class, 11 current sources
+
+| Sense pin | Net | Sense resistor's pad | Track on the pin's side of that pad, mm | What else that copper meets (nothing allowed closer than 0.15 mm) |
+|---|---|---|---|---|
+| U33.16 | TEC_CS | R168.1 | 6.9 | nothing |
+| U33.15 | TEC+ | R168.2 | 7.8 | nothing |
+OK supply paths: controller, 15 nets in a supply class, 11 current sources, 2 sense pins
 
 **Line card and stand-in board.** The same script judges them (`check_supply.py linecard`, `check_supply.py standin`;
 in their builds and in the workflow): 9 and 8 nets in a supply class, by temperature rise at currents from
@@ -359,8 +366,11 @@ in their builds and in the workflow): 9 and 8 nets in a supply class, by tempera
   joined. An earlier note here called the track figure an upper bound; with pours it was more. Two vias lay
   in that stretch as well and are in neither figure. The cooler's current, its limit and its reading were scaled
   by that: a true 1.2 to 1.3 A read as 1.5 A, and the limit acted there.
-  **Open:** `check_supply.py` has no row for the sense pins. They were measured with a script that is not in
-  the repository, so a new routing run is not judged on this point.
+  `check_supply.py` judges both pins (third table): with the resistor's pad taken away, a pin's copper must hold
+  no other pad, and no other copper of its net, pours included, may lie within 0.15 mm of it; a pin with no track
+  to the pad fails too. Run on the board before this change it fails on both pins and on nothing else. That
+  was tried by hand, not in the build. The table's lengths run from the pin to the resistor's pad, old track and
+  new. The figures above are from a script that is not in the repository.
 - The cooler's 1.5 A passes single vias in series, not pairs: two on `TEC_CS` and two on `TEC-`, 7 K each
   by the estimate. One open via opens the path.
 - The whole 12 V input passes one via, 0.4 mm drill: 17 K at the 2.2 A estimated for this board with the

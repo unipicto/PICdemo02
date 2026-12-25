@@ -147,9 +147,9 @@ sheet could not be fetched when this was drawn); the 1 µA leakage figure is an 
   0.4.0), left by the router and by these scripts alike. In the current sources' nets most
   lie between pieces of one and the same track, or at a pad. A fabricator may close them. `check_supply.py`
   therefore takes copper of one net that is closer than the gap rule as joined, at the point that hurts most:
-  the tap's track against the load's, the reference's track and pad against the rest of the rail. The figures
-  below are read that way. With that distance at 0.3 mm instead, several sources would fail: the margin is
-  the gap rule, not more.
+  the tap's track against the load's, the reference's track and pad against the rest of the rail, a cooler
+  sense pin's copper against the rest of its net. The figures below are read that way. With that distance at
+  0.3 mm instead, several sources would fail: the margin is the gap rule, not more.
   The committed board is the routing run of 2026-12-14 with this script applied to it, not a new run. A new run
   ends with the script (`autoroute.py`). Two such runs were made on copies. Both ended with the rule check at
   zero, and neither gave a board that passes the supply check. The first, before the cooler's sense pins were in
@@ -369,8 +369,9 @@ in their builds and in the workflow): 9 and 8 nets in a supply class, by tempera
   `check_supply.py` judges both pins (third table): with the resistor's pad taken away, a pin's copper must hold
   no other pad, and no other copper of its net, pours included, may lie within 0.15 mm of it; a pin with no track
   to the pad fails too. Run on the board before this change it fails on both pins and on nothing else. That
-  was tried by hand, not in the build. The table's lengths run from the pin to the resistor's pad, old track and
-  new. The figures above are from a script that is not in the repository.
+  was tried by hand, not in the build. The table's lengths run from the pin to the first track end on the
+  resistor's pad, old track and new: 6.9 of the 7.9 mm on `CS`, the rest lies on the pad. The figures above are
+  from a script that is not in the repository.
 - The cooler's 1.5 A passes single vias in series, not pairs: two on `TEC_CS` and two on `TEC-`, 7 K each
   by the estimate. One open via opens the path.
 - The whole 12 V input passes one via, 0.4 mm drill: 17 K at the 2.2 A estimated for this board with the
